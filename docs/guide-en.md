@@ -28,7 +28,7 @@ The **Tech Pets** home window has three areas:
 - **Configuration** area, headed **Robot customization & modification slots**: robot chassis, size or Imitator setup, owner/companion links, grade limit, modification slots and tracked modifications.
 - **Reference & advanced tools**: Companion Compendia packs, tracked familiar abilities and feat slot configuration. Long reference material is inside disclosures.
 
-Each dialog has one main scroll area. Catalogs also have search and their own scroll area. Use **Open local document** to inspect the exact Item behind a catalog entry.
+Each dialog has one main scroll area. Catalogs use that same scroll area and provide search. Use **Open local document** to inspect the exact Item behind a catalog entry.
 
 ### Read this guide in Foundry
 
@@ -74,7 +74,7 @@ Selected customizations are native bonus-category feat Items on the companion, n
 - **Highest customization grade** in **Robot customization & modification slots** controls which catalog grades are offered. It does not advance the robot or grant grade feats.
 - Apply the actual companion advancement Items from Companion Compendia manually. Burly, deft, specialization choices and their statistics remain under player/GM control.
 - **Base modification slots** and **Slots from feats** are shown in **Robot customization & modification slots**. Exact feat slugs can also be configured in **Feat slot grants (JSON)**; an Item flag and a JSON rule do not stack on the same source.
-- Slot overages, nonstandard grades, missing `requiresAny` prerequisites and repeatable overages are reported as warnings rather than a stricter module ban. An unresolved selection can remain recorded while synchronization skips applying it.
+- Slot overages, nonstandard grades, missing `requiresAny` prerequisites and repeatable overages are reported as warnings rather than a stricter module ban. Saved catalog selections are still applied; protected, manual and unavailable-source safeguards continue to apply.
 - Reopen **Tech Pets** after changing feats or confirmed repeat counts, then apply the selection again.
 
 Only unchanged module-generated Items with the right controller and control snapshot can be replaced or removed. Manual, edited, foreign and legacy Items are protected. A replacement is created before an old managed Item is deleted, and a temporarily missing source never causes an applied Item to be deleted.
@@ -127,7 +127,7 @@ SF2e provides all **38 Tech Core familiar abilities** in `Compendium.sf2e.famili
 3. Select abilities and answer the native ChoiceSet prompts.
 4. Save and reopen the sheet to confirm the selection.
 
-SF2e owns selection, saving, prerequisites and native Rule Elements. The module does not add an SF2e inline ability editor, local daily synchronizer or custom Dailies preparation. It opens the native sheet and preserves existing embedded Items as legacy data; it does not mass-migrate or delete them.
+SF2e owns selection, saving and native Rule Elements. Many native ability documents store prerequisites only in prose, so those requirements remain player/GM checks. The module does not add an SF2e inline ability editor, local daily synchronizer or custom Dailies preparation. It opens the native sheet and preserves existing embedded Items as legacy data; it does not mass-migrate or delete them.
 
 If an old SF2e familiar still has a Dailies delegation flag, the native manager offers **Disconnect** only. Disconnecting restores the previous Dailies setting without preparing or deleting abilities. On SF2e older than 1.7.2, linking and sheet access remain available, but the manager shows an upgrade notice and offers no module fallback.
 
@@ -136,13 +136,13 @@ If an old SF2e familiar still has a Dailies delegation flag, the native manager 
 PF2e keeps the module's 38-entry `pf2e-familiar-abilities` pack and protected local workflow.
 
 1. Open the familiar sheet and expand **Choose familiar abilities** in **Abilities**, or use the **Familiars** manager.
-2. Search the catalog and select a daily set. Repeatable **Skilled** uses a counter in the panel; additional copies with different skills are configured manually through native drag-and-drop.
+2. Search the catalog and select a daily set. Repeatable **Skilled** uses a numeric counter, and each saved copy is configured through its own native ChoiceSet.
 3. Read prerequisites and the **Rule Elements** or **Manual effect** label for each entry.
 4. Click **Save daily abilities**. Innate, manual, foreign and edited Items are protected and still count toward the limit.
 
 The allowance is the highest recognized Familiar/Enhanced Familiar/Incredible Familiar limit of 2/4/6 or a positive native capacity, not their sum. An explicit allowance override takes priority. The module checks known prerequisites, capacity and duplicates; requirements that exist only in prose still need review.
 
-With PF2e Dailies 4.23.1, close old preparation windows and use **Prepare in Dailies**, then complete preparation in Dailies. The local editor is hidden while connected. Use Dailies' normal rest workflow and **Disconnect Dailies integration** to return to the local editor. Other Dailies versions use the local editor. Dailies does not automate every ability effect or implement repeatable Skilled variants.
+With PF2e Dailies 4.23.1, close old preparation windows and use **Prepare in Dailies**, then complete preparation in Dailies. The local editor is hidden while connected. Repeatable **Skilled** entries use `skipUnique`, so multiple copies can be prepared while ordinary abilities remain unique. Use Dailies' normal rest workflow and **Disconnect Dailies integration** to return to the local editor. Other Dailies versions use the local editor. Dailies supports repeatable Skilled selection but does not automate every ability effect.
 
 ## 5. Pet profile
 
@@ -183,7 +183,7 @@ All 36 customizations are native bonus feats in `robot-customizations` or `pf2e-
 - **Recharge** is an active customization with a native self-effect. The robot becomes clumsy 1 for 1 round; the battery interaction and action cost are still handled through the normal action workflow.
 - Entries marked **Manual effect** supply rules text and a local document without an invented numerical effect.
 
-Possessing a customization does not automate every active effect in its description. Slot cost, grade and known prerequisites are checked, but the system and GM remain the authority for gameplay rulings.
+Possessing a customization does not automate every active effect in its description. Slot cost, grade and known prerequisites inform slot accounting and warnings; overage, nonstandard grade and `requiresAny` problems do not block an otherwise valid saved catalog selection. The system and GM remain the authority for gameplay rulings.
 
 ### Support Benefits and advanced maneuvers
 
