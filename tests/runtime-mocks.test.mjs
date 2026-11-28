@@ -146,6 +146,7 @@ async function harness({
   system = "sf2e",
   language = "en",
   nativeLocalization = true,
+  captureSheetServices = false,
 } = {}) {
   const once = new Map(),
     hooks = new Map(),
@@ -191,6 +192,7 @@ async function harness({
   const settingsConfigs = new Map();
   const settingsMenus = new Map();
   const dialogs = [];
+  const dialogInstances = [];
   const game = {
     system: { id: system },
     user: { id: "user", isGM: true },
@@ -225,6 +227,7 @@ async function harness({
     constructor(config) {
       this.config = config;
       dialogs.push(config);
+      dialogInstances.push(this);
     }
     render() {
       return this;
@@ -287,9 +290,15 @@ async function harness({
   async function load(filename) {
     if (modules.has(filename)) return modules.get(filename);
     let code = await readFile(filename, "utf8");
-    if (path.basename(filename) === "main.mjs")
+    if (path.basename(filename) === "main.mjs") {
+      if (captureSheetServices)
+        code = code.replace(
+          "registerSheetIntegration({",
+          "(globalThis.registeredSheetServices = {",
+        );
       code +=
         "\nglobalThis.subject={isCompatibleItemPack,missingCompanionPacks,handleCompanionBuildItem,syncAutomation,generatedItemsForController,cleanupPreviousCompanion,findSourceItem,itemFingerprint,canReplaceManagedItem,validLink,getRobotData,openCompanionSources,openCuratedCatalog};";
+    }
     const module = new SourceTextModule(code, {
       context,
       identifier: filename,
@@ -314,7 +323,9 @@ async function harness({
     settingsConfigs,
     settingsMenus,
     dialogs,
+    dialogInstances,
     subject: context.subject,
+    sheetServices: context.registeredSheetServices,
     api: game.modules.get(ID).api,
   };
 }
@@ -961,6 +972,14 @@ test("RU: заголовки листов и оба менеджера пока�
   assert.equal(h.dialogs.at(-1).window.title, "Фамильяры");
   assert.doesNotMatch(h.dialogs.at(-1).content, /SFMTP\.[A-Za-z]/);
   assert.match(h.dialogs.at(-1).content, /Создать/);
+  assert.match(
+    h.dialogs.at(-1).content,
+    /<input type="number" name="familiar-selection"[^>]*data-sfmtp-id="skilled"/,
+  );
+  assert.match(
+    h.dialogs.at(-1).content,
+    /<input type="checkbox" name="familiar-selection" value="flier"/,
+  );
   assert.equal(
     h.game.i18n.localize("SFMTP.ManualActionHint"),
     h.game.i18n.translations.SFMTP.ManualActionHint,
@@ -1033,7 +1052,7 @@ test("Экзокортекс: все варианты доступны чере�
     );
   }
 });
-test("Синхронизация дрона применяет +2 только к коммерческим кастомизациям", async () => {
+test("Синхронизация дрона учитывает +2 коммерческих слотов и сохраняет превышение без удаления Items", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {
       baseSlots: 1,
@@ -1087,14 +1106,15 @@ test("Синхронизация дрона применяет +2 только �
   assert.equal(summary.commercialSlots, 2);
   assert.equal(summary.generalTotal, 1);
   await h.api.syncAutomation(owner);
-  for (const slug of ["test-a", "test-b", "test-c"])
+  for (const slug of ["test-a", "test-b", "test-c", "test-d"])
     assert.ok(
       robot.items.find((i) => i.system.slug === slug),
       slug,
     );
-  assert.equal(
-    robot.items.find((i) => i.system.slug === "test-d"),
-    undefined,
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
   );
   const count = robot.items.size;
   await h.api.syncAutomation(owner);
@@ -1104,9 +1124,36 @@ test("Синхронизация дрона применяет +2 только �
     4,
     "Превышающая лимит запись сохранена",
   );
+  owner.items.delete(
+    owner.items.find((item) => item.type === "class").id,
+  );
+  owner.items.delete(
+    owner.items.find((item) => item.system.slug === "drone").id,
+  );
+  await h.api.syncAutomation(owner);
+  assert.equal(robot.items.size, count);
+  assert.equal(
+    h.api.getRobotData(owner).modifications.length,
+    4,
+    "Изменение feats не сбрасывает выбор",
+  );
 });
 
-test("Новое окно источников: EN/RU, 13 источников, Pet без familiar/master-способностей", async () => {
+test("Публичное сохранение принимает превышение слотов как предупреждение", async () => {
+  const h = await harness({ captureSheetServices: true });
+  const { owner, robot } = await pair(h, { baseSlots: 0 });
+  const modifications = [customizationChoice("aquatic-adaptation")];
+  await h.sheetServices.saveModifications(owner, robot, modifications);
+  assert.deepEqual(h.api.getRobotData(owner).modifications, modifications);
+  assert.ok(robot.items.find((item) => item.system.slug === "aquatic-adaptation"));
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
+  );
+});
+
+test("Окно источников: EN/RU, 13 источников, GM видит familiar-способности Pet, игрок нет", async () => {
   for (const language of ["en", "ru"]) {
     const h = await harness({ language });
     const owner = new Actor("source-owner");
@@ -1117,9 +1164,13 @@ test("Новое окно источников: EN/RU, 13 источников, 
     assert.doesNotMatch(config.content, /SFMTP\.[A-Za-z]/);
     assert.equal((config.content.match(/<tr>/g) ?? []).length, 14);
     assert.match(config.content, /name="pet-ability" value="flier"/);
-    assert.doesNotMatch(
+    assert.match(
       config.content,
       /name="pet-ability" value="accompanist"/,
+    );
+    assert.doesNotMatch(
+      config.content,
+      /name="pet-ability" value="lifelink"/,
     );
     assert.match(config.content, /data-pet-source=/);
     assert.doesNotMatch(config.content, /<a\s+href=/);
@@ -1133,6 +1184,12 @@ test("Новое окно источников: EN/RU, 13 источников, 
     assert.ok(handlers.has("[data-source-open]"));
     assert.ok(handlers.has("[data-source-save]"));
     assert.ok(handlers.has("[data-pet-save]"));
+    h.game.user.isGM = false;
+    await h.subject.openCompanionSources(owner);
+    assert.doesNotMatch(
+      h.dialogs.at(-1).content,
+      /name="pet-ability" value="accompanist"/,
+    );
   }
 });
 test("Сводка linked-дрона добавляет целевые слоты и не меняет прежние профили", async () => {
@@ -1639,7 +1696,7 @@ test("Отмена preCreate без исключения сохраняет пр
   assert.equal(result.skipped, 1);
   assert.equal(old.type, "action");
 });
-test("SF2e/PF2e: прямой API не применяет кастомизацию без предпосылки и сохраняет старую", async () => {
+test("SF2e/PF2e: requiresAny предупреждает, но не блокирует Item и не удаляет прежний выбор", async () => {
   for (const system of ["sf2e", "pf2e"]) {
     const h = await harness({ system });
     const { owner, robot } = await pair(h, { baseSlots: 6, gradeLimit: "superior" });
@@ -1647,14 +1704,15 @@ test("SF2e/PF2e: прямой API не применяет кастомизаци
     const data = h.api.getRobotData(owner);
     data.modifications = [customizationChoice("linguistic-upload"), customizationChoice("glow-up")];
     await h.api.setRobotData(owner, data);
-    const rejected = await h.api.syncAutomation(owner);
-    assert.equal(rejected.skipped, 2);
-    assert.equal(robot.items.filter(i => ["linguistic-upload", "glow-up"].includes(i.system.slug)).length, 0);
-    data.modifications.push(customizationChoice("artificial-personality"));
-    await h.api.setRobotData(owner, data);
-    await h.api.syncAutomation(owner);
+    const result = await h.api.syncAutomation(owner);
+    assert.equal(result.skipped, 0);
+    assert.equal(robot.items.filter(i => ["linguistic-upload", "glow-up"].includes(i.system.slug)).length, 2);
+    assert.ok(
+      h.notifications.some((notification) =>
+        notification.msg.includes(h.game.i18n.localize("SFMTP.CustomizationRequires")),
+      ),
+    );
     const previous = robot.items.find(i => i.system.slug === "linguistic-upload");
-    assert.ok(previous);
     data.modifications = data.modifications.filter(i => i.catalogId !== "artificial-personality");
     await h.api.setRobotData(owner, data);
     await h.api.syncAutomation(owner);
@@ -1700,4 +1758,49 @@ test("Каталог инструментов содержит раскрыва�
   assert.match(content, /class="sfmtp-row-body"[^>]*hidden/);
   for (const entry of entries)
     assert.ok(content.includes(entry.description), entry.id);
+});
+
+test("Повтор нерекомендуемой кастомизации предупреждает, но сохраняет выбор GM", async () => {
+  const h = await harness();
+  const { owner } = await pair(h, { baseSlots: 2 });
+  await h.subject.openCuratedCatalog(owner, "robot-customizations");
+  const handlers = new Map();
+  const root = {
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  h.dialogInstances.at(-1).legacyConfiguration.render({
+    nodes: [root],
+    find: (selector) => ({
+      on: (_event, callback) => handlers.set(selector, callback),
+      val: () => "",
+    }),
+    on: (event, selector, callback) => {
+      if (typeof selector === "function") {
+        callback = selector;
+        selector = event;
+      }
+      handlers.set(selector, callback);
+    },
+  });
+  const select = handlers.get("[data-select-index]");
+  assert.equal(typeof select, "function", [...handlers.keys()].join(", "));
+  const event = {
+    currentTarget: { dataset: { selectIndex: "aquatic-adaptation" } },
+  };
+  await select(event);
+  await select(event);
+  assert.equal(
+    h.api.getRobotData(owner).modifications.filter(
+      (entry) => entry.catalogId === "aquatic-adaptation",
+    ).length,
+    2,
+  );
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(
+        h.game.i18n.localize("SFMTP.CustomizationAlreadySelected"),
+      ),
+    ),
+  );
 });

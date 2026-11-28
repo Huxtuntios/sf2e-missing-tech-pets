@@ -223,3 +223,24 @@ test("Диалог выборов фамильяра фильтрует вари
   assert.equal(choicePredicatePasses(["speed:fly"], opts), false);
   assert.equal(choicePredicatePasses([{ not: "speed:fly" }], opts), true);
 });
+
+test("ChoiceSet использует нативный Predicate системы для неподдерживаемых fallback операций", () => {
+  const previous = globalThis.game;
+  globalThis.game = {
+    pf2e: {
+      Predicate: class {
+        test() {
+          return false;
+        }
+      },
+    },
+  };
+  try {
+    assert.equal(
+      choicePredicatePasses([{ eq: ["missing", "value"] }], new Set()),
+      false,
+    );
+  } finally {
+    globalThis.game = previous;
+  }
+});

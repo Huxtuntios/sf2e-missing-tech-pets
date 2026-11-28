@@ -148,7 +148,11 @@ export function createFamiliarDaily() {
         { value: "", label: "—", skipUnique: true },
         ...catalog
           .filter((entry) => !protectedSlugs.has(entry.id))
-          .map((entry) => ({ value: entry.id, label: displayField(entry, "name") })),
+          .map((entry) => ({
+            value: entry.id,
+            label: displayField(entry, "name"),
+            skipUnique: entry.repeatable,
+          })),
       ];
       const note =
         protectedItems.map((item) => item.name).join(", ") || t("NoEntries");
@@ -190,17 +194,18 @@ export function createFamiliarDaily() {
           throw new Error(t("FamiliarSelectionInvalid"));
         if (value) selected.push(value);
       }
-      if (new Set(selected).size !== selected.length)
-        throw new Error(t("FamiliarSelectionInvalid"));
       const catalog = await familiarCatalog();
-      if (
-        selected.some(
-          (id) =>
-            !catalog.some((entry) => entry.id === id) ||
-            protectedItems.some((item) => item.system?.slug === id),
+      const seen = new Set();
+      for (const id of selected) {
+        const entry = catalog.find((candidate) => candidate.id === id);
+        if (
+          !entry ||
+          (!entry.repeatable && seen.has(id)) ||
+          protectedItems.some((item) => item.system?.slug === id)
         )
-      )
-        throw new Error(t("FamiliarSelectionInvalid"));
+          throw new Error(t("FamiliarSelectionInvalid"));
+        seen.add(id);
+      }
       // Сохраняем прежнюю защиту и очередь, а не создаём второй движок Items.
       await syncFamiliarAbilities(owner, familiar, selected);
       messages.addGroup(KEY, t("DailiesTitle"));

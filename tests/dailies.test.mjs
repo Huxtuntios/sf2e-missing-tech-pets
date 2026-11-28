@@ -322,6 +322,31 @@ test("Строки Dailies учитывают защищённые предме�
   assert.equal(rows[1].empty, true);
   assert.equal(rows[1].save, true);
 });
+test("Dailies разрешает повторяемую Skilled, но сохраняет unique для обычных способностей", async () => {
+  const { owner, familiar, daily } = await connected();
+  const custom = daily.prepare(owner),
+    rows = await daily.rows(owner, {}, custom);
+  const selects = rows.filter((row) => row.type === "select");
+  assert.equal(selects.length, 2);
+  for (const row of selects) {
+    assert.equal(
+      row.options.find((option) => option.value === "skilled").skipUnique,
+      true,
+    );
+    assert.equal(
+      row.options.find((option) => option.value === "flier").skipUnique,
+      false,
+    );
+  }
+  await daily.process(
+    options(owner, { ability1: "skilled", ability2: "skilled" }, custom),
+  );
+  assert.equal(familiar.items.size, 2);
+  assert.ok(
+    [...familiar.items].every((item) => item.system.slug === "skilled"),
+  );
+});
+
 test("Защищённые предметы сверх лимита дают блокирующее предупреждение без удаления", async () => {
   const { owner, familiar, daily } = await connected();
   manual(familiar, "flier");

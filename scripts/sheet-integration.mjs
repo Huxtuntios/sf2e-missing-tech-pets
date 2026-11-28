@@ -16,6 +16,7 @@ import {
   familiarCanRemove,
   familiarAllowance,
   familiarFingerprint,
+  familiarSelectionIds,
   syncFamiliarAbilities,
 } from "./familiars.mjs";
 
@@ -58,17 +59,11 @@ export function selectedModifications(
     );
     const count = Number(counts[entry.id] ?? old.length);
     if (
-      !Number.isInteger(count) ||
+      !Number.isSafeInteger(count) ||
       count < 0 ||
-      count > Math.max(50, old.length) ||
       (!entry.repeatable && count > Math.max(1, old.length))
     )
       throw new Error(t("InlineInvalidCount"));
-    if (
-      count > old.length &&
-      (grades[entry.grade] ?? 0) > (grades[gradeLimit] ?? 0)
-    )
-      throw new Error(t("InlineGradeLocked"));
     result.push(...old.slice(0, count));
     for (let index = old.length; index < count; index++)
       result.push({
@@ -79,14 +74,6 @@ export function selectedModifications(
         cost: Math.max(1, Number(entry.cost) || 1),
       });
   }
-  // Новое нарушение предпосылки запрещено; уже сохранённое ранее состояние не блокирует правку.
-  const before = new Set(
-    unmetCustomizationRequirements(previous, catalog).map((entry) => entry.id),
-  );
-  const unmet = unmetCustomizationRequirements(result, catalog).filter(
-    (entry) => !before.has(entry.id),
-  );
-  if (unmet.length) throw new Error(requirementMessage(unmet, catalog));
   return result;
 }
 
@@ -224,11 +211,14 @@ export function registerSheetIntegration(services) {
               .map((item) => item.system?.slug)
           : [],
       );
-      const selected = new Set(
-        familiar
-          ? previous.map((item) => item.system?.slug)
-          : previous.map((item) => item.catalogId),
-      );
+      const protectedCounts = new Map();
+      if (familiar)
+        for (const item of previous)
+          if (!familiarCanRemove(item, controller, actor))
+            protectedCounts.set(
+              item.system?.slug,
+              (protectedCounts.get(item.system?.slug) ?? 0) + 1,
+            );
       const visibleCatalog = catalog.map((entry) => ({ ...entry, ...entry.display }));
       const panel = document.createElement("details");
       panel.className = "sfmtp-inline";
@@ -241,23 +231,23 @@ export function registerSheetIntegration(services) {
       panel.innerHTML = `<summary>${esc(t(familiar ? "InlineFamiliarTitle" : "InlineRobotTitle"))} (${esc(summary)})</summary><p>${esc(t("InlineCurrent"))}: ${installed}</p><p class="hint">${esc(t(familiar ? "InlineFamiliarHint" : "InlineRobotHint"))}</p><input type="search" data-sfmtp-search placeholder="${esc(t("Search"))}" aria-label="${esc(t("Search"))}"><div class="sfmtp-inline-catalog">${visibleCatalog
         .map((entry) => {
           const oldCount = familiar
-            ? selected.has(entry.id)
-              ? 1
-              : 0
+            ? previous.filter((item) => item.system?.slug === entry.id).length
             : previous.filter(
                 (item) => !item.manual && item.catalogId === entry.id,
               ).length;
           const locked = familiar
-            ? protectedSlugs.has(entry.id)
+            ? !entry.repeatable && protectedSlugs.has(entry.id)
             : (grades[entry.grade] ?? 0) > (grades[data.gradeLimit] ?? 0);
           const disabled =
             !owned ||
             (familiar && locked) ||
             (!familiar && locked && !oldCount);
-          const control =
-            !familiar && (entry.repeatable || oldCount > 1)
-              ? `<input type="number" min="0" max="${entry.repeatable ? Math.max(50, oldCount) : oldCount}" step="1" value="${oldCount}" data-sfmtp-id="${esc(entry.id)}" aria-label="${esc(entry.name)}" ${disabled ? "disabled" : ""}>`
-              : `<input type="checkbox" data-sfmtp-id="${esc(entry.id)}" ${oldCount ? "checked" : ""} ${disabled ? "disabled" : ""}>`;
+          const numeric = entry.repeatable || (!familiar && oldCount > 1);
+          const minimum = familiar ? (protectedCounts.get(entry.id) ?? 0) : 0;
+          const maximum = numeric && !entry.repeatable ? ` max="${oldCount}"` : "";
+          const control = numeric
+            ? `<input type="number" min="${minimum}"${maximum} step="1" value="${oldCount}" data-sfmtp-id="${esc(entry.id)}" aria-label="${esc(entry.name)}" ${disabled ? "disabled" : ""}>`
+            : `<input type="checkbox" value="${esc(entry.id)}" data-sfmtp-id="${esc(entry.id)}" ${oldCount ? "checked" : ""} ${disabled ? "disabled" : ""}>`;
           const detail = familiar
             ? t(`Category.${entry.category}`)
             : `${t(`Grade.${entry.grade}`)} · ${t(entry.automation === "rules" ? "FamiliarRulesShort" : "FamiliarManualShort")}`;
@@ -329,9 +319,10 @@ export function registerSheetIntegration(services) {
               const result = await syncFamiliarAbilities(
                 controller,
                 actor,
-                controls
-                  .filter((input) => input.checked)
-                  .map((input) => input.dataset.sfmtpId),
+                familiarSelectionIds(
+                  controls,
+                  familiarAllowance(controller, actor),
+                ),
               );
               saved += ` (+${result.created} / −${result.removed})`;
               // Панель перерисовывается сразу, поэтому итог дублируется уведомлением.

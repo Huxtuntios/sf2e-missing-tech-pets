@@ -722,7 +722,7 @@ async function openHome(actor = activeActor()) {
               summary.gradedSlots,
             ).accepted.includes(candidate)
           )
-            return ui.notifications.warn(t("NoSlots"));
+            ui.notifications.warn(t("NoSlots"));
           current.modifications.push({
             id: foundry.utils.randomID(),
             name,
@@ -749,21 +749,7 @@ async function openHome(actor = activeActor()) {
         html.find("[data-remove-mod]").on("click", async (event) => {
           const index = Number(event.currentTarget.dataset.removeMod);
           const current = getRobotData(actor);
-          const before = current.modifications.slice();
           current.modifications.splice(index, 1);
-          const entries = (await loadCatalog("robot-customizations.json"))
-            .entries;
-          const old = new Set(
-            unmetCustomizationRequirements(before, entries).map(
-              (item) => item.id,
-            ),
-          );
-          const unmet = unmetCustomizationRequirements(
-            current.modifications,
-            entries,
-          ).filter((item) => !old.has(item.id));
-          if (unmet.length)
-            return ui.notifications.warn(requirementMessage(unmet, entries));
           await actor.setFlag(FLAG, "robot", current);
           await syncAutomation(actor);
           openHome(actor);
@@ -1068,21 +1054,12 @@ async function openCuratedCatalog(actor, catalogType, query = "") {
                 summary.gradedSlots,
               ).accepted.includes(candidate)
             )
-              return ui.notifications.warn(t("NoSlots"));
+              ui.notifications.warn(t("NoSlots"));
             if (
               !entry.repeatable &&
               data.modifications.some((mod) => mod.catalogId === entry.id)
-            ) {
-              return ui.notifications.warn(t("CustomizationAlreadySelected"));
-            }
-            const unmet = unmetCustomizationRequirements(
-              [...data.modifications, candidate],
-              catalog.entries,
-            ).filter((item) => item.id === entry.id);
-            if (unmet.length)
-              return ui.notifications.warn(
-                requirementMessage(unmet, catalog.entries),
-              );
+            )
+              ui.notifications.warn(t("CustomizationAlreadySelected"));
             data.modifications.push({
               id: foundry.utils.randomID(),
               name: entry.name,
@@ -1607,20 +1584,18 @@ async function syncAutomationNow(ownerActor) {
 
   await cleanupPreviousCompanion(ownerActor, companion.id);
   const slotSummary = robotSummary(ownerActor);
-  const allowedModifications = new Set(
-    customizationCapacity(
-      data.modifications,
-      slotSummary.generalTotal,
-      slotSummary.commercialSlots,
-      slotSummary.gradedSlots,
-    ).accepted,
+  const capacity = customizationCapacity(
+    data.modifications,
+    slotSummary.generalTotal,
+    slotSummary.commercialSlots,
+    slotSummary.gradedSlots,
   );
+  const overSlotCount = capacity.rejected.length;
   const customizationCatalog = (await loadCatalog("robot-customizations.json")).entries;
   const unmet = unmetCustomizationRequirements(
-    [...allowedModifications],
+    data.modifications,
     customizationCatalog,
   );
-  const unmetIds = new Set(unmet.map((entry) => entry.id));
   if (unmet.length)
     ui.notifications.warn(requirementMessage(unmet, customizationCatalog));
   const wanted = [];
@@ -1657,13 +1632,8 @@ async function syncAutomationNow(ownerActor) {
       }
     }
   }
-  let overSlotCount = 0;
   let manualCount = 0;
   for (const entry of data.modifications ?? []) {
-    if (!allowedModifications.has(entry)) {
-      overSlotCount++;
-      continue;
-    }
     // Ручная запись — учёт, а не доказательство наличия действующего Rule Element.
     if (entry.manual || !entry.catalogId) {
       manualCount++;
@@ -1689,7 +1659,7 @@ async function syncAutomationNow(ownerActor) {
   const resolvedSignatures = new Set();
   const unresolvedKinds = new Set();
   let applied = 0;
-  let skipped = overSlotCount + manualCount;
+  let skipped = manualCount;
   const toCreate = [];
   const toUpdate = [];
   const updatedIds = new Set();
@@ -1710,9 +1680,7 @@ async function syncAutomationNow(ownerActor) {
                 // Неразрешённый вид защищает уже существовавшие предметы от очистки.
                 null
               : selection.kind === "robot-customization"
-                ? unmetIds.has(selection.catalogId)
-                  ? null
-                  : await moduleCustomizationSource(selection)
+                ? await moduleCustomizationSource(selection)
                 : await findSourceItem(selection);
 
     if (!found) {
@@ -2477,16 +2445,6 @@ Hooks.once("ready", async () => {
           getRobotData(companion).ownerActorId !== controller.id)
       )
         throw new Error(t("InvalidActorLink"));
-      const summary = robotSummary(controller);
-      if (
-        customizationCapacity(
-          modifications,
-          summary.generalTotal,
-          summary.commercialSlots,
-          summary.gradedSlots,
-        ).rejected.length
-      )
-        throw new Error(t("NoSlots"));
       await controller.setFlag(FLAG, "robot", { ...data, modifications });
       await syncAutomation(controller);
     },

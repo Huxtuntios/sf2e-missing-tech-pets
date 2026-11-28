@@ -29,7 +29,9 @@ export async function openCompanionSources(owner) {
   const counts = owner.getFlag(SOURCE_FLAG, "sourceCounts") ?? {};
   const pet = owner.getFlag(SOURCE_FLAG, "petProfile") ?? {};
   const catalog = (await familiarCatalog()).filter(
-    (entry) => entry.category === "pet",
+    (entry) =>
+      entry.category === "pet" ||
+      (game.user?.isGM && entry.category === "familiar"),
   );
   const conflict = linkedFamiliars(owner).length > 0;
   const warnings = sourceWarnings(owner);
