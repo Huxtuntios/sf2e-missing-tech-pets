@@ -10,6 +10,9 @@ globalThis.foundry = {
 const catalog = JSON.parse(
   await readFile(new URL("../data/familiar-abilities.json", import.meta.url), "utf8"),
 );
+const robotCatalog = JSON.parse(
+  await readFile(new URL("../data/robot-customizations.json", import.meta.url), "utf8"),
+).entries;
 const { registerSheetIntegration } = await import("../scripts/sheet-integration.mjs");
 
 class Collection extends Map {
@@ -103,4 +106,44 @@ test("PF2e familiar sheet keeps the local 38-ability editor", async () => {
   assert.equal(context.appended.length, 1);
   assert.match(context.appended[0].innerHTML, /InlineFamiliarTitle/);
   assert.equal((context.appended[0].innerHTML.match(/data-sfmtp-id=/g) ?? []).length, 38);
+});
+
+test("Robot repeatable counter exposes the technical allocation maximum", async () => {
+  const appended = [];
+  const actor = {
+    id: "robot",
+    type: "character",
+    isOwner: true,
+    items: new Collection([
+      ["chassis", { type: "ancestry", flags: { "sf2e-missing-tech-pets": { chassisId: "tank" } } }],
+    ]),
+  };
+  const target = { append: (panel) => appended.push(panel) };
+  const root = {
+    contains: (node) => node === target,
+    querySelector: (selector) => selector === 'section[data-tab="feats"]' ? target : null,
+    querySelectorAll: () => [],
+  };
+  globalThis.game = {
+    system: { id: "pf2e" },
+    actors: new Collection([[actor.id, actor]]),
+    modules: new Map(),
+    i18n: { lang: "en", localize: (key) => key },
+  };
+  globalThis.document = { createElement: () => panelElement() };
+  globalThis.ui = { notifications: { info() {}, warn() {}, error() {} } };
+  const data = { modifications: [], gradeLimit: "commercial" };
+  registerSheetIntegration({
+    loadCatalog: async () => ({ entries: robotCatalog }),
+    getRobotData: () => data,
+    robotSummary: () => ({ used: 0, total: 0 }),
+    saveModifications: async () => {},
+  });
+  await hooks.get("renderActorSheetPF2e")({ actor }, root);
+  assert.equal(appended.length, 1);
+  const repeatable = robotCatalog.find((entry) => entry.repeatable);
+  assert.match(
+    appended[0].innerHTML,
+    new RegExp(`<input type="number"[^>]*max="1000"[^>]*data-sfmtp-id="${repeatable.id}"`),
+  );
 });

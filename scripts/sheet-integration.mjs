@@ -28,6 +28,8 @@ const CHASSIS = ["robot-chassis", "pf2e-robot-chassis"].map(
 const chassisUuid = (uuid) =>
   CHASSIS.some((prefix) => String(uuid ?? "").startsWith(prefix));
 const grades = { commercial: 0, tactical: 1, advanced: 2, superior: 3 };
+// Технический предел массива, а не игровое ограничение количества слотов.
+const MAX_MODIFICATION_COPIES = 1000;
 const esc = (value) => foundry.utils.escapeHTML(String(value ?? ""));
 const elementOf = (html, app) =>
   html?.querySelector ? html : (html?.[0] ?? app.element?.[0] ?? app.element);
@@ -62,6 +64,7 @@ export function selectedModifications(
     if (
       !Number.isSafeInteger(count) ||
       count < 0 ||
+      (entry.repeatable && count > MAX_MODIFICATION_COPIES) ||
       (!entry.repeatable && count > Math.max(1, old.length))
     )
       throw new Error(t("InlineInvalidCount"));
@@ -246,7 +249,11 @@ export function registerSheetIntegration(services) {
             (!familiar && locked && !oldCount);
           const numeric = entry.repeatable || (!familiar && oldCount > 1);
           const minimum = familiar ? (protectedCounts.get(entry.id) ?? 0) : 0;
-          const maximum = numeric && !entry.repeatable ? ` max="${oldCount}"` : "";
+          const maximum = numeric && !entry.repeatable
+            ? ` max="${oldCount}"`
+            : !familiar && entry.repeatable
+              ? ` max="${MAX_MODIFICATION_COPIES}"`
+              : "";
           const control = numeric
             ? `<input type="number" min="${minimum}"${maximum} step="1" value="${oldCount}" data-sfmtp-id="${esc(entry.id)}" aria-label="${esc(entry.name)}" ${disabled ? "disabled" : ""}>`
             : `<input type="checkbox" value="${esc(entry.id)}" data-sfmtp-id="${esc(entry.id)}" ${oldCount ? "checked" : ""} ${disabled ? "disabled" : ""}>`;

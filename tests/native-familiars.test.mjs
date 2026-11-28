@@ -278,9 +278,13 @@ globalThis.foundry = { applications: { api: { DialogV2: FakeDialog } } };
 const { openFamiliarManager } = await import("../scripts/familiar-ui.mjs");
 const { DomQuery } = await import("../scripts/dialog.mjs");
 
-function renderRoot(familiar) {
+function renderRoot(familiar, { selections = [] } = {}) {
   const listeners = {};
   const inserted = [];
+  const legacyButton = {
+    contains(node) { return node === this; },
+    addEventListener(type, callback) { listeners.legacy = callback; },
+  };
   const sheetButton = {
     contains(node) { return node === this; },
     addEventListener(type, callback) { listeners.sheet = callback; },
@@ -299,6 +303,8 @@ function renderRoot(familiar) {
     querySelectorAll(selector) {
       if (selector === "[data-familiar-sheet]") return [sheetButton];
       if (selector === "[data-sfmtp-dailies]") return [dailiesButton];
+      if (selector === "[data-familiar-legacy]") return [legacyButton];
+      if (selector === '[name="familiar-selection"]') return selections;
       return [];
     },
   };
@@ -371,4 +377,55 @@ test("PF2e manager retains the 38-entry local selection workflow", async () => {
   assert.equal((configuration.content.match(/name="familiar-selection"/g) ?? []).length, 38);
   assert.equal(Object.hasOwn(configuration.buttons, "save"), true);
   assert.equal(context.fetchCalls, 1);
+});
+
+test("Legacy familiar import fills repeatable counts by catalog ID", async () => {
+  const context = setup({ system: "pf2e" });
+  await context.owner.setFlag(ID, "robot", {
+    familiarAbilities: [
+      { catalogId: "skilled" },
+      { catalogId: "skilled" },
+      { catalogId: "flier" },
+    ],
+  });
+  const skilled = {
+    type: "number",
+    value: "0",
+    min: "0",
+    dataset: { sfmtpId: "skilled" },
+    disabled: false,
+  };
+  const flier = {
+    type: "checkbox",
+    value: "flier",
+    dataset: { sfmtpId: "flier" },
+    checked: false,
+    disabled: false,
+  };
+  await openFamiliarManager(context.owner, context.familiar.id);
+  const configuration = FakeDialog.instances.at(-1).legacyConfiguration;
+  const { root, listeners } = renderRoot(context.familiar, {
+    selections: [skilled, flier],
+  });
+  configuration.render(new DomQuery(root));
+  listeners.legacy({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(skilled.value, "2");
+  assert.equal(flier.checked, true);
+});
+
+test("Familiar save reports quantity validation errors instead of rejecting", async () => {
+  const context = setup({ system: "pf2e" });
+  const errors = [];
+  ui.notifications.error = (message) => errors.push(message);
+  const skilled = {
+    type: "number",
+    value: "3",
+    dataset: { sfmtpId: "skilled" },
+  };
+  await openFamiliarManager(context.owner, context.familiar.id);
+  const configuration = FakeDialog.instances.at(-1).legacyConfiguration;
+  const { root } = renderRoot(context.familiar, { selections: [skilled] });
+  await configuration.buttons.save.callback(new DomQuery(root));
+  assert.deepEqual(errors, ["SFMTP.FamiliarLimit"]);
+  assert.equal(context.familiar.writes.created, 0);
 });

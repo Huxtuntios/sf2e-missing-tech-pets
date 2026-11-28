@@ -244,6 +244,8 @@ Only module-generated Items belonging to the relevant `controllerActorId` and ma
 
 Legacy entries without a `controllerActorId` are recognized only when the previous companion is confirmed through `lastAutomationSync`. A missing snapshot still prevents automatic deletion.
 
+**Rollback:** restore both the pre-update module folder and the matching pre-update world snapshot. A module-only rollback is unsupported because 1.9.1 normalizes device control fingerprints; older code can then mistake unchanged generated Items for manual edits and skip synchronization.
+
 ## Mechanic: Exocortex
 
 Open **Tech Pets → Mechanic: Exocortex** on the mechanic's character. First choose the exocortex through the **native SF2e class feature**. The panel recognizes owned Drone, Mine and Turret features, including multiple variants obtained legitimately. It does not grant the class, dedication, feats or an extra exocortex.

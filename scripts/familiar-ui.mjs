@@ -129,11 +129,11 @@ export async function openFamiliarManager(actor, chosenId = "") {
                   if (dailiesState(owner, familiar).delegated)
                     return ui.notifications.warn(t("DailiesConnected"));
                   const root = html.nodes[0];
-                  const selected = familiarSelectionIds(
-                    root.querySelectorAll('[name="familiar-selection"]'),
-                    familiarAllowance(owner, familiar),
-                  );
                   try {
+                    const selected = familiarSelectionIds(
+                      root.querySelectorAll('[name="familiar-selection"]'),
+                      familiarAllowance(owner, familiar),
+                    );
                     const result = await syncFamiliarAbilities(
                       owner,
                       familiar,
@@ -273,12 +273,22 @@ export async function openFamiliarManager(actor, chosenId = "") {
             owner.getFlag(MODULE_ID, "robot")?.familiarAbilities ?? [];
           for (const input of root.querySelectorAll(
             '[name="familiar-selection"]',
-          ))
-            if (
-              !input.disabled &&
-              old.some((entry) => entry.catalogId === input.value)
-            )
-              input.checked = true;
+          )) {
+            if (input.disabled) continue;
+            const imported = old.filter(
+              (entry) => entry.catalogId === input.dataset.sfmtpId,
+            ).length;
+            if (!imported) continue;
+            if (input.type === "number")
+              input.value = String(
+                Math.max(
+                  Number(input.value) || 0,
+                  Number(input.min) || 0,
+                  imported,
+                ),
+              );
+            else input.checked = true;
+          }
           ui.notifications.info(t("FamiliarLegacyHint"));
         });
       },

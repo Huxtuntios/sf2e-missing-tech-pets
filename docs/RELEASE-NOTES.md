@@ -16,7 +16,7 @@ Release candidate prepared on 2026-11-28. This document does not claim a publish
 | Command | Result |
 | --- | --- |
 | `npm run check` | PASS — 235 JSON files, 62 ES modules, 431 matching EN/RU keys |
-| `npm test` | PASS — 423/423 |
+| `npm test` | PASS — 426/426 |
 | `npm run package` | PASS — 14 LevelDB packs, 200 game sources + 2 guide sources |
 | `npm run verify:release -- dist v1.9.1` | PASS — manifest, checksums, ZIP integrity, runtime files, packs, guide and localization |
 | `python -m zipfile -t dist/module.zip` | PASS — archive integrity |
@@ -36,6 +36,16 @@ Runtime code at `756a52d` was exercised in Foundry **14.371** / SF2e **1.7.2**, 
 | World cleanup | PASS — baseline restored: 186 actors, 289 embedded Items, 1 world Item, 11 journals, 3 macros; no T-007 fixtures remain |
 
 Confirmed live fixes include the negative `skipped` count, initial chassis ChoiceSet profile synchronization, weapon fingerprint normalization for Foundry schema defaults, and `worldSchemaVersion` stamping for new device actors. The proposed skip-on-overcapacity behavior was rejected: saved selections are applied with a warning, matching the approved system-compatible contract.
+
+## CodeRabbit review
+
+Three inline findings were confirmed and fixed with regression tests:
+
+- Legacy familiar import now matches `data-sfmtp-id` and fills numeric repeatable counts instead of leaving them at zero.
+- Familiar save quantity-validation errors now reach the existing notification handler.
+- Repeatable robot customization counts have a technical allocation ceiling of 1000, mirrored in the numeric input. The previous gameplay cap of 50 is not restored; counts such as 60 remain valid.
+
+The legacy familiar inventory concern is retained as an intentional manual-review boundary, not a new automatic migration feature. The rollback concern is documented explicitly: restore the module and matching world snapshot together; module-only rollback is unsupported with normalized device fingerprints.
 
 ### Remaining BLOCKED gates
 
@@ -61,6 +71,8 @@ Multi-client race stress was not performed. Native SF2e Familiar/Enhanced Famili
 
 Existing SF2e familiar embedded Items are **not deleted, rewritten or mass-migrated**. Differences in native Rule Elements make automatic replacement ambiguous, so legacy Items remain for deliberate review. Old SF2e Dailies delegation can be disconnected without preparing or deleting abilities. Existing UUIDs, IDs, slugs, flags and rule keys remain stable; manual and third-party Items are protected.
 
+Rollback must restore both the pre-update module folder and the matching pre-update world snapshot. A module-only rollback is unsupported because 1.9.1 normalizes device control fingerprints; older code can then mistake unchanged generated Items for manual edits and skip synchronization.
+
 Before testing an upgrade, back up the world and installed module. Install the matching `module.zip`, not GitHub's automatic source archive, and reload the world. Do not raise manifest `verified` or publish a release until the remaining gates required by the maintainer are completed.
 
 ## Installation endpoints
@@ -82,4 +94,4 @@ Preparing files, pushing a branch, opening a PR or receiving review does not mak
 
 ## Кратко по-русски
 
-1.9.1 переводит SF2e-фамильяров на нативные документы 1.7.2 и повышает минимальную версию SF2e до 1.7.2 без fallback-пака, сохраняет PF2e-пак и Dailies, делает проверки слотов/ступени/требований предупреждениями без блокировки сохранённого выбора, исправляет подсчёт трёх коммерческих слотов Mechanic Archetype и добавляет реальные актёры мин/турели. Tools используют одну область прокрутки; добавлен двуязычный гайд. Автоматические проверки: 423/423 теста, 235 JSON, 62 ES modules, 431 EN/RU-ключей, 14 LevelDB-паков и 202 исходника. Live-матрица Foundry 14.371 / SF2e 1.7.2: 81 PASS и 4 BLOCKED (PF2e familiar, Anachronism, Dailies, боевой MAP Strike). Старые embedded Items и пользовательские данные не удаляются; массовой миграции нет. PR, push и локальный ZIP не означают публикацию.
+1.9.1 переводит SF2e-фамильяров на нативные документы 1.7.2 и повышает минимальную версию SF2e до 1.7.2 без fallback-пака, сохраняет PF2e-пак и Dailies, делает проверки слотов/ступени/требований предупреждениями без блокировки сохранённого выбора, исправляет подсчёт трёх коммерческих слотов Mechanic Archetype и добавляет реальные актёры мин/турели. Tools используют одну область прокрутки; добавлен двуязычный гайд. Автоматические проверки: 426/426 теста, 235 JSON, 62 ES modules, 431 EN/RU-ключей, 14 LevelDB-паков и 202 исходника. Live-матрица Foundry 14.371 / SF2e 1.7.2: 81 PASS и 4 BLOCKED (PF2e familiar, Anachronism, Dailies, боевой MAP Strike). Старые embedded Items и пользовательские данные не удаляются; массовой миграции нет. PR, push и локальный ZIP не означают публикацию.

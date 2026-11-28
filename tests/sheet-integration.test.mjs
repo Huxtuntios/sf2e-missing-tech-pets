@@ -136,9 +136,9 @@ test("Повторяемые улучшения меняются по числу
   );
   assert.deepEqual(smaller, [old]);
 });
-test("Отвергаются небезопасные количества, но повторяемый слот не имеет произвольного лимита 50", () => {
+test("Небезопасные и чрезмерные количества отклоняются, а 60 копий остаются допустимыми", () => {
   setup();
-  for (const count of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
+  for (const count of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, 1001])
     assert.throws(() =>
       selectedModifications(
         [],
