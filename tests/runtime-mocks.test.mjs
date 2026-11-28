@@ -429,6 +429,30 @@ test("Повторная и параллельная синхронизация 
   );
   assert.deepEqual(robot.writes, writes);
 });
+test("Автовыданный GrantItem не делает skipped отрицательным", async () => {
+  const h = await harness(),
+    { owner, robot } = await pair(h);
+  const create = robot.createEmbeddedDocuments.bind(robot);
+  robot.createEmbeddedDocuments = async (type, sources) => {
+    const created = await create(type, sources);
+    const granted = new Item(
+      {
+        _id: "granted-class",
+        name: "Animal Companion",
+        type: "class",
+        system: { slug: "animal-companion" },
+      },
+      robot,
+    );
+    robot.items.set(granted.id, granted);
+    return [...created, granted];
+  };
+  const result = await h.api.syncAutomation(owner);
+  assert.equal(result.applied, 2);
+  assert.equal(result.skipped, 0);
+  assert.equal(owner.getFlag(ID, "lastAutomationSync").skipped, 0);
+});
+
 test("Смена шасси обновляет ancestry на месте, меняет только связанные действия", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, { gradeLimit: "advanced" });
@@ -607,6 +631,40 @@ test("Ручные записи не превращаются в механик�
   assert.equal(robot.items.size, 2);
   assert.equal(h.api.getRobotData(owner).modifications.length, 2);
 });
+test("Четвёртая коммерческая кастомизация сохраняется в профиле, но не создаёт Item", async () => {
+  const h = await harness();
+  const { owner, robot } = await pair(h, {
+    baseSlots: 0,
+    modifications: [
+      { id: "one", catalogId: "climber", name: "Climber", grade: "commercial", cost: 1 },
+      { id: "two", catalogId: "flier", name: "Flier", grade: "commercial", cost: 1 },
+      { id: "three", catalogId: "aquatic-adaptation", name: "Aquatic Adaptation", grade: "commercial", cost: 1 },
+      { id: "four", catalogId: "speakers", name: "Speakers", grade: "commercial", cost: 1 },
+    ],
+  });
+  await owner.createEmbeddedDocuments("Item", [
+    {
+      name: "Drone",
+      type: "feat",
+      system: { slug: "drone", traits: { value: [], otherTags: ["mechanic-exocortex"] } },
+      flags: { core: { sourceId: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY" } },
+    },
+    {
+      name: "Commercial Customization",
+      type: "feat",
+      system: { slug: "commercial-customization", traits: { value: ["mechanic"] } },
+      flags: { core: { sourceId: "Compendium.sf2e.feats.Item.M4zxIqUevFPOepd2" } },
+    },
+  ]);
+  const result = await h.api.syncAutomation(owner);
+  assert.equal(h.api.getModificationSlots(owner).commercialSlots, 2);
+  assert.equal(h.api.getModificationSlots(owner).gradedSlots.commercial, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal([...robot.items].some((item) => item.system.slug === "speakers"), false);
+  assert.equal(robot.items.filter((item) => item.type === "feat").length, 3);
+  assert.equal(h.api.getRobotData(owner).modifications.length, 4);
+});
+
 test("Нативный drag-and-drop распознаёт sourceId, повтор не дублирует Items", async () => {
   const h = await harness();
   const robot = new Actor("robot");
@@ -1057,7 +1115,7 @@ test("Экзокортекс: все варианты доступны чере�
     );
   }
 });
-test("Синхронизация дрона учитывает +2 коммерческих слотов и сохраняет превышение без удаления Items", async () => {
+test("Синхронизация дрона учитывает +2 коммерческих слотов, пропускает превышение и сохраняет уже применённые Items", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {
       baseSlots: 1,
@@ -1111,11 +1169,12 @@ test("Синхронизация дрона учитывает +2 коммерч
   assert.equal(summary.commercialSlots, 2);
   assert.equal(summary.generalTotal, 1);
   await h.api.syncAutomation(owner);
-  for (const slug of ["test-a", "test-b", "test-c", "test-d"])
+  for (const slug of ["test-a", "test-b", "test-c"])
     assert.ok(
       robot.items.find((i) => i.system.slug === slug),
       slug,
     );
+  assert.equal(robot.items.find((i) => i.system.slug === "test-d"), undefined);
   assert.ok(
     h.notifications.some((notification) =>
       notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
@@ -1144,13 +1203,13 @@ test("Синхронизация дрона учитывает +2 коммерч
   );
 });
 
-test("Публичное сохранение принимает превышение слотов как предупреждение", async () => {
+test("Публичное сохранение принимает превышение слотов как предупреждение и не применяет Item", async () => {
   const h = await harness({ captureSheetServices: true });
   const { owner, robot } = await pair(h, { baseSlots: 0 });
   const modifications = [customizationChoice("aquatic-adaptation")];
   await h.sheetServices.saveModifications(owner, robot, modifications);
   assert.deepEqual(h.api.getRobotData(owner).modifications, modifications);
-  assert.ok(robot.items.find((item) => item.system.slug === "aquatic-adaptation"));
+  assert.equal(robot.items.find((item) => item.system.slug === "aquatic-adaptation"), undefined);
   assert.ok(
     h.notifications.some((notification) =>
       notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
@@ -1591,6 +1650,23 @@ test("SF2e/PF2e: selection-only смена размера со stored flag null 
     assert.equal(robot.items.has(chassis.id), false);
   }
 });
+test("Первоначальный ChoiceSet с точным fingerprint записывается в профиль", async () => {
+  const h = await harness(),
+    { owner, robot } = await pair(h, { chassisCatalogId: "tank-chassis" });
+  await h.api.syncAutomation(owner);
+  const chassis = robot.items.find((item) => item.type === "ancestry");
+  const rule = chassis.system.rules.find((item) => item.flag === "chassisSize");
+  rule.selection = "lg";
+  chassis.source.system.size = "lg";
+  chassis.source.flags.sf2e.rulesSelections.chassisSize = "lg";
+  chassis.getFlag(ID, "automationSource").fingerprint = h.subject.itemFingerprint(
+    chassis.toObject(),
+  );
+  await h.api.syncAutomation(owner);
+  assert.equal(h.api.getRobotData(owner).chassisSizes["tank-chassis"], "lg");
+  assert.equal(chassis.flags.sf2e.rulesSelections.chassisSize, "lg");
+});
+
 test("Размер, выбранный ChoiceSet на шасси, записывается в профиль и не откатывается", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {

@@ -249,6 +249,17 @@ test("device synchronization preserves identity metadata", async () => {
   assert.equal(actor.flags[ID].device.ownerActorId, owner.id);
 });
 
+test("new device actors are stamped with the current world schema version", async () => {
+  globalThis.game.settings = {
+    get: (_namespace, key) => key === "worldSchemaVersion" ? 0.961 : undefined,
+  };
+  await performExocortexOperation(owner, "turret-create");
+  assert.equal(getTurretActor(owner).toObject().system._migration.version, 0.961);
+  await owner.update({ "flags.sf2e-missing-tech-pets.exocortex.mines.prepared": 1 });
+  await performExocortexOperation(owner, "mine-place", { position: point() });
+  assert.equal(scene.tokens.contents[0].actor.toObject().system._migration.version, 0.961);
+});
+
 test("device synchronization preserves flags added during the stat update", async () => {
   await performExocortexOperation(owner, "turret-create");
   const actor = getTurretActor(owner);
@@ -752,6 +763,21 @@ test("native expend normalization does not block array synchronization", async (
   await performExocortexOperation(owner, "turret-array", { array: "volt" });
   assert.equal(weapon.system.damage.damageType, "electricity");
   assert.equal(weapon.system.expend, 0);
+});
+
+test("native weapon schema defaults do not block array or level synchronization", async () => {
+  await performExocortexOperation(owner, "turret-create");
+  const weapon = owner.items.find(item => item.flags[ID]?.turretWeapon);
+  await weapon.update({
+    "system.damage": { modifier: 0, persistent: null, damageType: weapon.system.damage.damageType, die: "d8", dice: 1 },
+    "system.description": { gm: "", initialized: false, override: null, addenda: [], value: weapon.system.description.value },
+    "system.reload": { label: null, value: null },
+    "system.traits": { toggles: {}, config: {}, otherTags: [], value: weapon.system.traits.value, rarity: "common" },
+  });
+  await owner.update({ "system.details.level.value": 10 });
+  await performExocortexOperation(owner, "turret-array", { array: "volt" });
+  assert.equal(weapon.system.damage.damageType, "electricity");
+  assert.equal(weapon.system.level.value, 10);
 });
 
 test("native rule schema normalization does not block array synchronization", async () => {

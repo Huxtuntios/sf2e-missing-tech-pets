@@ -1604,6 +1604,9 @@ async function syncAutomationNow(ownerActor) {
     slotSummary.gradedSlots,
   );
   const overSlotCount = capacity.rejected.length;
+  const rejectedCatalogEntries = new Set(
+    capacity.rejected.filter((entry) => !entry.manual && entry.catalogId),
+  );
   const customizationCatalog = (await loadCatalog("robot-customizations.json")).entries;
   const unmet = unmetCustomizationRequirements(
     data.modifications,
@@ -1652,6 +1655,7 @@ async function syncAutomationNow(ownerActor) {
       manualCount++;
       continue;
     }
+    if (rejectedCatalogEntries.has(entry)) continue;
     wanted.push(sourceForSelection(entry, "robot-customization"));
   }
   for (const entry of data.familiarAbilities ?? []) {
@@ -1669,10 +1673,12 @@ async function syncAutomationNow(ownerActor) {
   const wantedSignatures = new Set(
     wanted.map((item) => `${item.kind}:${normalizedSlug(item.catalogId)}`),
   );
+  for (const entry of rejectedCatalogEntries)
+    wantedSignatures.add(`robot-customization:${normalizedSlug(entry.catalogId)}`);
   const resolvedSignatures = new Set();
   const unresolvedKinds = new Set();
   let applied = 0;
-  let skipped = manualCount;
+  let skipped = manualCount + rejectedCatalogEntries.size;
   const toCreate = [];
   const toUpdate = [];
   const updatedIds = new Set();
@@ -1770,7 +1776,7 @@ async function syncAutomationNow(ownerActor) {
         choiceData.chassisSizes ??= {};
         choiceData.chassisSizes[selection.catalogId] = nativeChoice;
         // Выбор на самом Item новее профиля: сохраняем его, иначе следующая синхронизация вернёт прежний.
-        if (nativeChanged && data.chassisSizes?.[selection.catalogId] !== nativeChoice)
+        if (data.chassisSizes?.[selection.catalogId] !== nativeChoice)
           await ownerActor.update({
             [`flags.${FLAG}.robot.chassisSizes.${selection.catalogId}`]:
               nativeChoice,
@@ -1999,6 +2005,9 @@ async function syncAutomationNow(ownerActor) {
       await companion.updateEmbeddedDocuments("Item", toUpdate),
     );
   if (toCreate.length) {
+    const requestedKeys = new Set(
+      toCreate.map((source) => source.flags?.[FLAG]?.[AUTOMATION_FLAG]?.key),
+    );
     const created = await companion.createEmbeddedDocuments("Item", toCreate);
     await stampManagedItems(created);
     for (const item of created) {
@@ -2010,7 +2019,10 @@ async function syncAutomationNow(ownerActor) {
     }
     // preCreate/ChoiceSet может отменить создание без исключения.
     // В этом случае старый Action не считаем заменённым и не удаляем.
-    const cancelled = toCreate.length - created.length;
+    const createdRequested = created.filter((item) =>
+      requestedKeys.has(item.getFlag?.(FLAG, AUTOMATION_FLAG)?.key),
+    ).length;
+    const cancelled = toCreate.length - createdRequested;
     skipped += cancelled;
     applied -= cancelled;
   }

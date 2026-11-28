@@ -123,10 +123,45 @@ function canonicalRule(rule) {
   for (const [key, entry] of Object.entries(normalized)) if (entry === null) delete normalized[key];
   return normalized;
 }
+const stable = (value) =>
+  Array.isArray(value)
+    ? value.map(stable)
+    : value && typeof value === "object"
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]))
+      : value;
+
 function fingerprint(source, item) {
   const system = pick(source.system, controlledSystemKeys(item));
   if (system.rules) system.rules = system.rules.map(canonicalRule);
-  return JSON.stringify({ name: source.name, img: source.img, system });
+  // Ignore only empty schema defaults added by Foundry; non-empty values remain edits.
+  if (system.description) {
+    system.description = { ...system.description };
+    if (Array.isArray(system.description.addenda) && !system.description.addenda.length)
+      delete system.description.addenda;
+    if (system.description.override === null) delete system.description.override;
+    if (system.description.initialized === false)
+      delete system.description.initialized;
+  }
+  if (system.damage) {
+    system.damage = { ...system.damage };
+    if (system.damage.persistent === null) delete system.damage.persistent;
+  }
+  if (system.reload) {
+    system.reload = { ...system.reload };
+    if (system.reload.label === null) delete system.reload.label;
+  }
+  if (system.traits) {
+    system.traits = { ...system.traits };
+    for (const key of ["config", "toggles"])
+      if (
+        system.traits[key] &&
+        typeof system.traits[key] === "object" &&
+        !Object.keys(system.traits[key]).length
+      )
+        delete system.traits[key];
+  }
+  // Foundry may reorder object keys during schema normalization.
+  return JSON.stringify(stable({ name: source.name, img: source.img, system }));
 }
 function itemFingerprint(item) {
   return fingerprint(item.toObject(), item);
@@ -338,6 +373,15 @@ async function createDeviceActor(owner, kind, mineId) {
   if (art?.actor) source.img = art.actor;
   if (art?.token || art?.actor) source.prototypeToken.texture = { ...source.prototypeToken.texture, src: art?.token ?? art.actor };
   source.prototypeToken.actorLink = kind === "turret";
+  const schemaVersion = Number(game.settings?.get?.(systemId(), "worldSchemaVersion"));
+  const currentSchemaVersion = Number(source.system?._migration?.version);
+  if (
+    Number.isFinite(schemaVersion) &&
+    (!Number.isFinite(currentSchemaVersion) || currentSchemaVersion < schemaVersion)
+  ) {
+    source.system ??= {};
+    source.system._migration = { ...source.system._migration, version: schemaVersion };
+  }
   const actor = await CONFIG.Actor.documentClass.create(source);
   try {
     await markItems(actor);
