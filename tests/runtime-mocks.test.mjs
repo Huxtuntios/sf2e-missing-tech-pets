@@ -1165,6 +1165,65 @@ test("Сводка linked-дрона добавляет целевые слот�
   assert.equal(h.api.getModificationSlots(owner).total, 7);
 });
 
+test("Ручной override Tactical Drone заменяет автоматические graded-слоты", async () => {
+  const h = await harness(),
+    { owner } = await pair(h, { baseSlots: 1 });
+  const fixture = JSON.parse(
+    await readFile(
+      path.join(root, "tests/fixtures/native-companion-sources.json"),
+      "utf8",
+    ),
+  );
+  const sources = fixture.items
+    .filter((row) => ["drone", "tactical-drone"].includes(row.item.system.slug))
+    .map((row) => ({
+      ...row.item,
+      flags: { ...row.item.flags, core: { sourceId: row.uuid } },
+    }));
+  sources.find((item) => item.system.slug === "tactical-drone").flags[ID] = {
+    modificationSlots: 4,
+  };
+  await owner.createEmbeddedDocuments("Item", sources);
+  const summary = h.api.getModificationSlots(owner);
+  assert.equal(summary.bonus, 4);
+  assert.equal(summary.commercialSlots, 2);
+  assert.equal(summary.gradedSlots.tactical, 0);
+  assert.equal(summary.sourceGrade, "tactical");
+  assert.equal(summary.total, 7);
+});
+
+for (const flaggedFirst of [false, true]) {
+  test(`Ручной override дрона не зависит от порядка дубликата (${flaggedFirst ? "flagged first" : "unflagged first"})`, async () => {
+    const h = await harness(),
+      { owner } = await pair(h, { baseSlots: 1 });
+    const fixture = JSON.parse(
+      await readFile(
+        path.join(root, "tests/fixtures/native-companion-sources.json"),
+        "utf8",
+      ),
+    );
+    const nativeSource = (slug) => {
+      const row = fixture.items.find((entry) => entry.item.system.slug === slug);
+      return {
+        ...row.item,
+        flags: { ...row.item.flags, core: { sourceId: row.uuid } },
+      };
+    };
+    const plain = { ...nativeSource("tactical-drone"), _id: "tactical-plain" };
+    const flagged = { ...nativeSource("tactical-drone"), _id: "tactical-flagged" };
+    flagged.flags[ID] = { modificationSlots: 4 };
+    const duplicates = flaggedFirst ? [flagged, plain] : [plain, flagged];
+    await owner.createEmbeddedDocuments("Item", [
+      nativeSource("drone"),
+      ...duplicates,
+    ]);
+    const summary = h.api.getModificationSlots(owner);
+    assert.equal(summary.bonus, 4);
+    assert.equal(summary.gradedSlots.tactical, 0);
+    assert.equal(summary.total, 7);
+  });
+}
+
 // Регрессии собственных источников кастомизаций, без запуска движка RE.
 const customizationChoice = (catalogId, id = catalogId) => ({
   id,

@@ -8,7 +8,7 @@
 
 - Исходники PF2e 8.7.0, SF2e 1.7.0 и SF2e Anachronism 2.5.0 проверены на commit `52dfeee703b887237f5e454747bcae45b136f9af`.
 - Класс PF2e Companion Compendia 7.7.3 извлечён из установленного пака; SF2e-вариант прочитан в живом мире Foundry 14.370 / SF2e 1.7.0.
-- Снимок `tests/fixtures/native-companion-sources.json` относится к SF2e 1.6.0. Это проверяемая fixture, а не свидетельство live-тестирования нового кода.
+- Снимок `tests/fixtures/native-companion-sources.json` сверен с SF2e 1.7.2 (`sf2e-1.7.2`, commit `42040d8b7850e7a99389887e2e0d8ae166b08815`) и установленным Compendium. Это проверяемая fixture, а не свидетельство live-тестирования нового кода.
 - Репозиторий интеграции: https://github.com/TikaelSol/PF2e-Animal-Companions.
 
 Совместимость PF2e здесь подтверждается исходниками и mocks, но ещё не проверена в отдельном живом PF2e-мире. Значение Foundry `verified` не повышено.

@@ -469,8 +469,7 @@ function featActorsFor(actor) {
 
 function grantedSlots(actor) {
   const rules = parseSlotRules();
-  let total = 0;
-  const seen = new Set();
+  const grants = new Map();
   for (const sourceActor of featActorsFor(actor)) {
     for (const item of sourceActor.items) {
       const slug = slugOf(item);
@@ -480,8 +479,6 @@ function grantedSlots(actor) {
         slug ||
         item.uuid ||
         item.id;
-      if (seen.has(identity)) continue;
-      seen.add(identity);
       // Общий slug customization не доказывает право на дополнительный слот.
       const configured =
         slug === "customization" ? 0 : Number(rules[slug] ?? 0);
@@ -492,10 +489,11 @@ function grantedSlots(actor) {
       );
       const raw = Number.isFinite(configured) ? configured : 0;
       const flag = Number.isFinite(fromFlag) ? fromFlag : 0;
-      total += Math.max(0, Math.floor(raw), Math.floor(flag));
+      const amount = Math.max(0, Math.floor(raw), Math.floor(flag));
+      grants.set(identity, Math.max(grants.get(identity) ?? 0, amount));
     }
   }
-  return total;
+  return [...grants.values()].reduce((total, amount) => total + amount, 0);
 }
 
 function robotSummary(actor) {
