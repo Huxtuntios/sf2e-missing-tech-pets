@@ -30,6 +30,13 @@ if (
   )
 )
   throw new Error("Отсутствует рекомендуемая интеграция Companion Compendia 7.6.3");
+const sf2e = manifest.relationships.systems.find((system) => system.id === "sf2e");
+const pf2e = manifest.relationships.systems.find((system) => system.id === "pf2e");
+if (
+  sf2e?.compatibility.minimum !== "1.7.2" ||
+  pf2e?.compatibility.minimum !== "8.7.0"
+)
+  throw new Error("Ожидались минимумы SF2e 1.7.2 и PF2e 8.7.0");
 validateUpdateManifest(manifest, { expectedVersion: tag.slice(1) });
 const lines = (await readFile(path.join(directory, "SHA256SUMS.txt"), "utf8"))
   .trim()

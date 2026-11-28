@@ -48,7 +48,7 @@ test("Манифест v14/PF2e/SF2e, необязательная интегр�
   assert.equal(manifest.relationships.systems[0].id, "sf2e");
   assert.equal(
     manifest.relationships.systems[0].compatibility.minimum,
-    "1.6.0",
+    "1.7.2",
   );
   assert.equal(manifest.relationships.systems[1].id, "pf2e");
   assert.equal(manifest.relationships.systems[1].compatibility.minimum, "8.7.0");

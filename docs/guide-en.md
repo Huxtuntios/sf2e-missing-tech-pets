@@ -5,7 +5,7 @@
 ### Requirements
 
 - Foundry VTT v14, minimum 14.361.
-- SF2e 1.6.0+ or PF2e 8.7.0+. Native SF2e familiar abilities require SF2e 1.7.2+.
+- SF2e 1.7.2+ or PF2e 8.7.0+. SF2e uses the native familiar content; older SF2e versions are unsupported and no module fallback pack is provided.
 - PF2e Companion Compendia 7.6.3+ is recommended and is required for robot chassis automation. Familiar and exocortex tools do not require it.
 - PF2e mechanic tools require an active SF2e Anachronism installation and its UUID redirects.
 - PF2e Dailies 4.23.1 is optional. Babele is optional for translated native compendium display. PF2e Summons Assistant 2.20.6+ is recommended for the native Mine workflow, but not required.
@@ -129,7 +129,7 @@ SF2e provides all **38 Tech Core familiar abilities** in `Compendium.sf2e.famili
 
 SF2e owns selection, saving and native Rule Elements. Many native ability documents store prerequisites only in prose, so those requirements remain player/GM checks. The module does not add an SF2e inline ability editor, local daily synchronizer or custom Dailies preparation. It opens the native sheet and preserves existing embedded Items as legacy data; it does not mass-migrate or delete them.
 
-If an old SF2e familiar still has a Dailies delegation flag, the native manager offers **Disconnect** only. Disconnecting restores the previous Dailies setting without preparing or deleting abilities. On SF2e older than 1.7.2, linking and sheet access remain available, but the manager shows an upgrade notice and offers no module fallback.
+If an old SF2e familiar still has a Dailies delegation flag, the native manager offers **Disconnect** only. Disconnecting restores the previous Dailies setting without preparing or deleting abilities. SF2e older than 1.7.2 is unsupported; update the system before installing 1.9.1. No module fallback is provided.
 
 ### PF2e
 
@@ -303,7 +303,7 @@ Robot chassis, robot customizations, Support, advanced maneuvers and Minibots co
 
 ### Why does SF2e open the native familiar sheet?
 
-SF2e 1.7.2+ supplies the 38 native abilities and owns their selection workflow. The module intentionally does not provide an SF2e replacement editor or daily synchronizer. Older SF2e versions show an upgrade notice.
+SF2e 1.7.2+ supplies the 38 native abilities and owns their selection workflow. The module intentionally does not provide an SF2e replacement editor or daily synchronizer. Older SF2e versions are unsupported and have no module fallback.
 
 ### How do I avoid duplicate Items?
 
@@ -316,7 +316,7 @@ Use PF2e and Dailies 4.23.1, own both linked actors, close old preparation windo
 ### How should I update from 1.9.0 to 1.9.1?
 
 1. Back up the world and module folder, then replace the whole module folder and reload.
-2. Update SF2e to 1.7.2+ if you want native familiar abilities.
+2. Update SF2e to 1.7.2+ before installing 1.9.1; older versions are unsupported.
 3. Do not mass-delete old familiar Items. Existing embedded Items are legacy and are not auto-migrated; compare them manually with the native entries.
 4. Reopen each robot's **Robot customizations** and save the current selection once. Review any protected legacy Item rather than deleting it in bulk.
 5. Recheck drone links, grade, confirmed repeat counts and exocortex devices. Device records and protected manual edits are preserved.

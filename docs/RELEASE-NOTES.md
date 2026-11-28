@@ -1,58 +1,85 @@
-# 1.8.0 — Unified action rows, inline text, soft automation and the Minibot compendium
+# 1.9.1 — Native SF2e familiars, warning-only checks and device automation
 
-Release candidate prepared on 2026-11-20. This document is not evidence of a published GitHub Release, a tag or live-world compatibility.
+Release candidate prepared on 2026-11-28. This document does not claim a published GitHub Release, tag or automatic Foundry update.
 
 ## Highlights
 
-- Every module interface (familiars, Tech Pets, customizations, support benefits, advanced maneuvers, exocortex, companion sources) now uses one shared `ability-row` component: icon at the left, name, compact metadata (action cost, traits, category, level) beside it, and the description expanding directly under the row. The whole row is the click target; Enter/Space toggle it from the keyboard; nested links, buttons and fields never collapse the row; viewing an ability does not execute it. Disclosure triangles are no longer the primary control.
-- Inline elements are truly inline: exocortex metrics and ability lists render as compact lines without extra paragraphs or vertical nesting. Descriptions are enriched with the native `TextEditor.enrichHTML`; @UUID links, @Check saves and damage rolls are preserved and raw markup is never shown. Long rules text stays structured.
-- Soft automation uses native Rule Elements only, with no invented numbers. The Construct familiar ability is now an `ActorTraits` rule (adds construct, removes animal); the system derives the construct immunities itself. The Resistant Panels customization gained a native damage-type `ChoiceSet` and a `Resistance` rule valued `(@actor.level + 1) / 2` (ceil(level/2)). Rule references switch correctly between `flags.sf2e` and `flags.pf2e`. "Choose two" abilities and conditional bonuses stay manual: ChoiceSet has no multi-select and ambiguous effects are not automated.
-- New Minibot compendium (Tech Core): the Minibot creature (an Actor with a native NPC stat block — construct immunities, electricity 1 weakness, fly 30, darkvision) plus 25 minibot equipment items and the Direct Minibot action. Four new packs cover SF2e and PF2e (via SF2e Anachronism); 14 packs total, 232 source documents. Independent Obstructobot is deliberately not duplicated because the sf2e system pack already ships it. Prices in credits are stored as `price.value.sp`; activations are described in text following the system's own item convention and their effects remain manual. English is the source language; Russian names and descriptions are provided for optional Babele.
-- Release packaging fix: the runtime modules `ability-row.mjs` and `rich-text.mjs`, imported by the entry point, are now included in the release ZIP and asserted by the release verification. They were previously missing from the packaged-script list.
+- Gameplay restrictions now follow system behavior: slot overage, nonstandard grade, `requiresAny` and GM choices produce warnings instead of module-only blockers. Saved catalog selections are still applied, while manual, edited and third-party Items remain protected. Pet ability additions are restricted to GMs, and auto-granted class Items no longer produce a negative `skipped` count.
+- A Mechanic Archetype with a persisted Exocortex Drone selection correctly reaches three commercial customization slots in total. Duplicate sources and explicit slot overrides do not stack.
+- SF2e 1.7.2+ familiars use the native `Compendium.sf2e.familiar-abilities` documents and system sheet. The declared SF2e minimum is raised to 1.7.2; older versions are unsupported and no fallback pack is provided. The duplicate SF2e pack, inline editor, daily synchronizer and custom Dailies delegation are removed. PF2e keeps its local 38-ability pack, stable IDs/UUIDs, repeatable Skilled counters and optional Dailies 4.23.1 adapter.
+- Mines and turrets use real actors and tokens with placement, recall, resources, native detonation and synchronized stats/weapons. Manual edits are protected; range, cover, visibility and target-dependent modifiers remain manual. Summons Assistant 2.20.6 is recommended, not required.
+- Tools are grouped by primary actions, configuration and reference/advanced tools. DialogV2 has one vertical scroll owner, catalogs use the main content area and search, and existing actions, permissions, keyboard access, async feedback and EN/RU text are retained.
+- A bilingual user guide adds separate English and Russian JournalEntry documents with 11 pages each. The release contains 14 LevelDB packs and 202 source documents, including the two guide entries.
 
-## Compatibility and verification
+## Automated verification
 
-| Area | Evidence |
+| Command | Result |
 | --- | --- |
-| Foundry | Manifest minimum 14.361; local installation observed responding at 14.370; new code not yet deployed to a live world |
-| SF2e | 1.7.1 source reviewed (NPC/equipment schemas, IWR shape, Resistance/ChoiceSet/ActorTraits, currency); SF2e branch exercised in tests |
-| PF2e | 8.7.0 source reviewed; PF2e branch exercised in tests; Minibot PF2e packs rely on Anachronism for SF2e traits/immunities |
-| Anachronism | Redirects source-reviewed; Minibot PF2e content assumes Anachronism for SF2e-specific traits |
-| Companion Compendia | 7.7.3 class/pack contracts source-reviewed; fixture tests |
-| Babele | Registration source-reviewed; 14 translation files validated by stable ID and display-only mapping; no live Babele run |
-| Dailies | 4.23.1 source reviewed and mock-tested; unchanged this release |
-| Checks | `npm run check` (264 JSON, 48 ES modules, 371 EN/RU keys); `npm test` (196 tests); generated-pack comparison and release ZIP verification |
-| Browser | Mock Foundry fixture tests; native sheets and live UI not yet exercised in a world |
+| `npm run check` | PASS — 235 JSON files, 62 ES modules, 431 matching EN/RU keys |
+| `npm test` | PASS — 423/423 |
+| `npm run package` | PASS — 14 LevelDB packs, 200 game sources + 2 guide sources |
+| `npm run verify:release -- dist v1.9.1` | PASS — manifest, checksums, ZIP integrity, runtime files, packs, guide and localization |
+| `python -m zipfile -t dist/module.zip` | PASS — archive integrity |
 
-Exact current command outcomes and remaining gates are recorded in `AUDIT-1.8.0.md`. Manifest `verified` is unchanged. Live Foundry verification (deploying this build, reloading a disposable world, exercising every interface with mouse and keyboard, and document-level macro checks) is the next step and is not yet done. GM/player, synthetic-token, upgrade and multi-client scenarios still require disposable-world testing.
+The release ZIP has `module.json` at its root, includes all imported runtime modules and ready-to-use LevelDB packs, excludes development files and transient LevelDB artifacts, retains every PF2e pack, and contains no duplicate SF2e familiar pack.
 
-## Upgrade and data safety
+## Live verification
 
-1. Back up the world and installed module before testing. Use a separate test installation/world; do not overwrite a maintained installation for these checks.
-2. Install the matching asset `module.zip`, not GitHub's automatic source archive. The ZIP has `module.json` at its root.
-3. Enable Companion Compendia for robot chassis; add Anachronism for PF2e mechanic tools and the PF2e Minibot packs. Reload the world.
-4. Existing UUIDs, IDs and slugs are unchanged. Manually added, edited and third-party Items stay protected; synchronization remains idempotent and create-before-delete.
-5. The Construct familiar ability and Resistant Panels customization now carry native rules. Previously created unchanged managed Items are updated in place; edited copies are not overwritten. Re-save selections deliberately to apply the new rules.
-6. The Minibot compendium is additive reference content. It does not grant items or actors automatically and does not duplicate the system's Independent Obstructobot.
-7. Run the ordered live checklist in `AUDIT-1.8.0.md` before approving a release. Use one controlling client: queues are client-local, not cross-client locks.
+Runtime code at `756a52d` was exercised in Foundry **14.371** / SF2e **1.7.2**, world **sekrety-roya / Секреты Роя**, with independent **Gamemaster2** and **Player3** clients. The manifest still reported 1.9.0 during T-007 because that task prohibited a version bump; release preparation changes only version and documentation files.
+
+| Area | Result |
+| --- | --- |
+| Scenario matrix | 85 total — 81 PASS, 4 BLOCKED |
+| GM/player permissions | PASS — real Player3 OWNER operation accepted, observer operation denied |
+| UI and guide | PASS — 1280×720 and 500×800, EN/RU, light/dark, keyboard/search, 22 guide pages |
+| Packs | PASS — 14/14 `CURRENT → MANIFEST`, guide present, old SF2e familiar pack absent |
+| World cleanup | PASS — baseline restored: 186 actors, 289 embedded Items, 1 world Item, 11 journals, 3 macros; no T-007 fixtures remain |
+
+Confirmed live fixes include the negative `skipped` count, initial chassis ChoiceSet profile synchronization, weapon fingerprint normalization for Foundry schema defaults, and `worldSchemaVersion` stamping for new device actors. The proposed skip-on-overcapacity behavior was rejected: saved selections are applied with a warning, matching the approved system-compatible contract.
+
+### Remaining BLOCKED gates
+
+1. **PF2e familiar live** — no PF2e world was loaded.
+2. **Anachronism live** — Anachronism 2.5.2 was inactive and no PF2e world was available.
+3. **Dailies live** — Dailies 4.23.1 was inactive; the PF2e adapter is covered by unit tests only.
+4. **MAP live Strike roll** — the no-target UI/API attempt timed out indeterminate; MAP variant wiring and unit selection passed.
+
+Multi-client race stress was not performed. Native SF2e Familiar/Enhanced Familiar source rules were empty in the installed 1.7.2 build, so native selection UI was exercised with an explicit four-slot test effect; this is not evidence that the empty source rules grant capacity.
+
+## Compatibility and data safety
+
+| Area | Status |
+| --- | --- |
+| Foundry | Manifest minimum 14.361, `verified` 14, maximum 14 unchanged; live 14.371 |
+| SF2e | Declared minimum 1.7.2; native familiar content required; live 1.7.2; no fallback pack |
+| PF2e | Declared 8.7.0+; source/mock/fixture coverage retained; live world BLOCKED |
+| Anachronism | Redirects source-reviewed; live combination BLOCKED |
+| Companion Compendia | Declared recommended minimum 7.6.3; contracts reviewed against 7.7.3 |
+| Summons Assistant | 2.20.6 active in the live world |
+| Dailies | 4.23.1 adapter unit-tested; live PF2e preparation BLOCKED |
+| Babele | Registration and stable-ID translations validated; no new live Babele claim |
+
+Existing SF2e familiar embedded Items are **not deleted, rewritten or mass-migrated**. Differences in native Rule Elements make automatic replacement ambiguous, so legacy Items remain for deliberate review. Old SF2e Dailies delegation can be disconnected without preparing or deleting abilities. Existing UUIDs, IDs, slugs, flags and rule keys remain stable; manual and third-party Items are protected.
+
+Before testing an upgrade, back up the world and installed module. Install the matching `module.zip`, not GitHub's automatic source archive, and reload the world. Do not raise manifest `verified` or publish a release until the remaining gates required by the maintainer are completed.
 
 ## Installation endpoints
 
-The stable endpoint is unchanged and serves the latest actually published regular release:
+The stable endpoint continues to serve the latest actually published regular release:
 
 ```text
 https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/latest/download/module.json
 ```
 
-After a maintainer publishes `v1.8.0` with its assets, the version-specific endpoints will be:
+After a maintainer publishes `v1.9.1` with its assets, the version-specific endpoints will be:
 
 ```text
-https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/download/v1.8.0/module.json
-https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/download/v1.8.0/module.zip
+https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/download/v1.9.1/module.json
+https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/download/v1.9.1/module.zip
 ```
 
-Preparing files or opening a PR does not make these version-specific assets available. Do not merge, create a tag or publish automatically.
+Preparing files, pushing a branch, opening a PR or receiving review does not make these assets available. Do not merge, tag or publish automatically.
 
 ## Кратко по-русски
 
-Все интерфейсы переведены на единые раскрывающиеся строки действий (клик по всей строке, клавиатура, вложенные элементы не сворачивают, просмотр не выполняет действие), inline-текст и нативное обогащение ссылок. Мягкая автоматизация на нативных RE: Construct через ActorTraits (иммунитеты выводит система) и Resistant Panels через ChoiceSet + Resistance ceil(level/2); неоднозначные эффекты остаются ручными. Добавлен компендиум Minibot (существо + 25 предметов + Direct Minibot) для SF2e и PF2e через Anachronism; Independent Obstructobot не дублируется. Исправлена упаковка runtime-модулей строк в релизный ZIP. UUID/ID/slug прежних документов не менялись, ручные и сторонние Items защищены, EN/RU сохранены. Новая сборка проверена CLI (196 тестов), но ещё не проверена в живом мире и не опубликована; перед выпуском нужны тестовые миры SF2e/PF2e, проверка Babele и отдельного клиента игрока.
+1.9.1 переводит SF2e-фамильяров на нативные документы 1.7.2 и повышает минимальную версию SF2e до 1.7.2 без fallback-пака, сохраняет PF2e-пак и Dailies, делает проверки слотов/ступени/требований предупреждениями без блокировки сохранённого выбора, исправляет подсчёт трёх коммерческих слотов Mechanic Archetype и добавляет реальные актёры мин/турели. Tools используют одну область прокрутки; добавлен двуязычный гайд. Автоматические проверки: 423/423 теста, 235 JSON, 62 ES modules, 431 EN/RU-ключей, 14 LevelDB-паков и 202 исходника. Live-матрица Foundry 14.371 / SF2e 1.7.2: 81 PASS и 4 BLOCKED (PF2e familiar, Anachronism, Dailies, боевой MAP Strike). Старые embedded Items и пользовательские данные не удаляются; массовой миграции нет. PR, push и локальный ZIP не означают публикацию.
