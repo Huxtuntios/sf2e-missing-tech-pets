@@ -784,6 +784,7 @@ test("Pet-профиль принимает только две Pet-способ
 test("Pet-профиль принимает GM-добавленную familiar-способность, но не master-способность", async () => {
   const { owner, familiar } = setup();
   familiar.system.master.id = null;
+  globalThis.game.user = { isGM: true };
   await savePetProfile(owner, {
     enabled: true,
     name: "Pet",
@@ -799,4 +800,25 @@ test("Pet-профиль принимает GM-добавленную familiar-�
       abilities: ["flier", "lifelink"],
     }),
   );
+});
+
+test("Игрок не может самостоятельно добавить familiar-способность Pet через API", async () => {
+  const { owner, familiar } = setup();
+  familiar.system.master.id = null;
+  globalThis.game.user = { isGM: false };
+  await assert.rejects(
+    savePetProfile(owner, {
+      enabled: true,
+      abilities: ["flier", "accompanist"],
+    }),
+    /PetSelectionInvalid/,
+  );
+  await savePetProfile(owner, {
+    enabled: true,
+    abilities: ["flier", "darkvision"],
+  });
+  assert.deepEqual(owner.getFlag(ID, "petProfile").abilities, [
+    "flier",
+    "darkvision",
+  ]);
 });

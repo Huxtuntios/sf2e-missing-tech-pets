@@ -96,7 +96,11 @@ export async function savePetProfile(owner, profile) {
     if (linkedFamiliars(owner).length) fail("SourcePetConflict");
     const petAbilities = new Set(
       (await familiarCatalog())
-        .filter((entry) => ["pet", "familiar"].includes(entry.category))
+        .filter(
+          (entry) =>
+            entry.category === "pet" ||
+            (game.user?.isGM && entry.category === "familiar"),
+        )
         .map((entry) => entry.id),
     );
     if (
