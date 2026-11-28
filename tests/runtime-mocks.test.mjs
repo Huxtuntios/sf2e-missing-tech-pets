@@ -1192,6 +1192,39 @@ test("Окно источников: EN/RU, 13 источников, GM види
     );
   }
 });
+test("Archetype Mechanic с выбранным Drone получает три суммарных commercial-слота", async () => {
+  const h = await harness();
+  const { owner } = await pair(h, { baseSlots: 1 });
+  await owner.createEmbeddedDocuments("Item", [
+    { name: "Mechanic Dedication", type: "feat", system: { slug: "mechanic-dedication" } },
+    {
+      name: "Exocortex",
+      type: "feat",
+      system: {
+        slug: "exocortex",
+        rules: [
+          {
+            key: "ChoiceSet",
+            flag: "exocortex",
+            selection: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY",
+          },
+        ],
+      },
+      flags: {
+        core: { sourceId: "Compendium.sf2e.class-features.Item.23Km290iJ9SNG7w1" },
+        sf2e: {
+          rulesSelections: {
+            exocortex: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY",
+          },
+        },
+      },
+    },
+  ]);
+  const summary = h.api.getModificationSlots(owner);
+  assert.equal(summary.commercialSlots, 2);
+  assert.equal(summary.total, 3);
+});
+
 test("Сводка linked-дрона добавляет целевые слоты и не меняет прежние профили", async () => {
   const h = await harness(),
     { owner } = await pair(h, { baseSlots: 0 });

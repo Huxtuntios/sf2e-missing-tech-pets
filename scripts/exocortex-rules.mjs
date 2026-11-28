@@ -1,4 +1,4 @@
-import { matchesNativeUuid } from "./system-context.mjs";
+import { matchesNativeUuid, systemId } from "./system-context.mjs";
 export const NATIVE_EXOCORTEX = {
   exocortex: "Compendium.sf2e.class-features.Item.23Km290iJ9SNG7w1",
   drone: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY",
@@ -53,15 +53,32 @@ export function isMechanic(actor) {
   );
 }
 export function exocortexVariants(actor) {
-  return ["drone", "mine", "turret"].filter((variant) =>
-    items(actor).some(
-      (item) =>
-        item.type === "feat" &&
-        (matchesNativeUuid(itemSource(item), NATIVE_EXOCORTEX[variant]) ||
-          (slug(item) === variant &&
-            item.system?.traits?.otherTags?.includes("mechanic-exocortex"))),
-    ),
-  );
+  const detected = new Set();
+  for (const item of items(actor)) {
+    if (item.type !== "feat") continue;
+    for (const variant of ["drone", "mine", "turret"]) {
+      if (
+        matchesNativeUuid(itemSource(item), NATIVE_EXOCORTEX[variant]) ||
+        (slug(item) === variant &&
+          item.system?.traits?.otherTags?.includes("mechanic-exocortex"))
+      )
+        detected.add(variant);
+    }
+    if (
+      !matchesNativeUuid(itemSource(item), NATIVE_EXOCORTEX.exocortex) &&
+      slug(item) !== "exocortex"
+    )
+      continue;
+    const selected =
+      item.flags?.[systemId()]?.rulesSelections?.exocortex ??
+      item.system?.rules?.find(
+        (rule) => rule.key === "ChoiceSet" && rule.flag === "exocortex",
+      )?.selection;
+    for (const variant of ["drone", "mine", "turret"])
+      if (matchesNativeUuid(selected, NATIVE_EXOCORTEX[variant]))
+        detected.add(variant);
+  }
+  return ["drone", "mine", "turret"].filter((variant) => detected.has(variant));
 }
 export function mechanicStats(actor, { withoutLevel = false } = {}) {
   const level = Math.max(
