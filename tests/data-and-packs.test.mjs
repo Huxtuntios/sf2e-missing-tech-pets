@@ -36,7 +36,7 @@ async function packSources(name) {
     .sort();
   return Promise.all(names.map((file) => json(`packs/src/${name}/${file}`)));
 }
-test("Манифест v14/PF2e/SF2e, необязательная интеграция 7.6.3 и тринадцать паков", async () => {
+test("Манифест v14/PF2e/SF2e, необязательная интеграция 7.6.3 и четырнадцать паков", async () => {
   const manifest = await json("module.json");
   assert.equal(manifest.id, "sf2e-missing-tech-pets");
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
@@ -58,12 +58,18 @@ test("Манифест v14/PF2e/SF2e, необязательная интегр�
     manifest.relationships.recommends[0].compatibility.minimum,
     "7.6.3",
   );
-  assert.equal(manifest.packs.length, 13);
+  assert.equal(manifest.packs.length, 14);
   for (const pack of manifest.packs) {
-    assert.equal(pack.system, pack.name.startsWith("pf2e-") ? "pf2e" : "sf2e");
-    assert.equal(pack.type, pack.name.endsWith("minibot-creature") ? "Actor" : "Item");
+    if (pack.name === "guide") {
+      assert.equal(pack.type, "JournalEntry");
+      assert.equal(pack.system, undefined);
+    } else {
+      assert.equal(pack.system, pack.name.startsWith("pf2e-") ? "pf2e" : "sf2e");
+      assert.equal(pack.type, pack.name.endsWith("minibot-creature") ? "Actor" : "Item");
+    }
     assert.equal(pack.path, `packs/${pack.name}`);
-    assert.equal(pack.ownership.PLAYER, "OBSERVER");
+    if (pack.type !== "JournalEntry")
+      assert.equal(pack.ownership.PLAYER, "OBSERVER");
   }
   assert.equal((await json("package.json")).version, manifest.version);
 });

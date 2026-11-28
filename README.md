@@ -2,9 +2,11 @@
 
 ## 1.7.0 — PF2e, Russian content and safer selections
 
-Four robot pack families are supplied for each system, plus the PF2e-only `pf2e-familiar-abilities` pack (13 packs, 200 documents). English remains the source language; all 89 distinct documents have Russian names and descriptions. Babele is optional: catalogs, local source viewers and newly generated Items are localized without it. Enable Babele for translated native compendium display; translation files use stable document IDs. IDs, slugs, UUIDs and rule keys are not translated.
+Four robot pack families are supplied for each system, plus the PF2e-only `pf2e-familiar-abilities` pack and the Minibot packs (13 game-content packs), plus a bilingual guide pack (14 packs, 202 source documents including the two guide entries). English remains the source language; all 89 distinct game-content documents have Russian names and descriptions. Babele is optional: catalogs, local source viewers and newly generated Items are localized without it. Enable Babele for translated native compendium display; translation files use stable document IDs. IDs, slugs, UUIDs and rule keys are not translated.
 
 Valid ChoiceSet changes remain manageable rather than protecting an otherwise unchanged Item forever. Linguistic Upload and Glow Up require Artificial Personality or Sapient in module selections. Existing invalid legacy selections are not silently erased. SF2e 1.7.2+ familiar selections use the system's native items and sheet; PF2e keeps the module's protected local selection workflow.
+
+**User guide:** [English](docs/guide-en.md) · [Русский](docs/guide-ru.md) · Foundry: **Compendiums → SF2e Missing Tech Pets → Tech Pets: User Guide / Руководство**.
 
 **Release candidate:** publication, a tag and live-world compatibility verification are separate maintainer gates. See [audit](docs/AUDIT-1.7.0.md) and [release notes](docs/RELEASE-NOTES.md).
 
@@ -192,6 +194,7 @@ An actor cannot have two ancestry Items. The module **does not delete** a confli
 | `robot-support` | 5 separate action Items containing each chassis's Support Benefit |
 | `pf2e-familiar-abilities` | 38 PF2e action Items: Pet, Familiar, and Master abilities from Tech Core; SF2e uses the system pack instead |
 | `robot-customizations` | 36 bonus feat Items with descriptions; 10 contain passive Rule Elements |
+| `guide` | Two bilingual JournalEntry documents, EN and RU, with 11 pages each |
 
 The four robot families also have `pf2e-` collections with the same IDs, slugs and types. Chassis use native ancestry fields and Rule Elements for base attribute modifiers, HP, size, Speeds, senses, skill training, traits and Strikes. `GrantItem` uses the active system's Companion Compendia class:
 
@@ -338,7 +341,7 @@ Robot Item sources are defined in `data/robot-chassis.json` and `scripts/item-so
 
 Customization sources are defined in `data/robot-customizations.json` and `scripts/customization-sources.mjs`.
 
-The build updates thirteen `packs/src/` directories, textual `.db` snapshots, ready-to-use LevelDB directories and thirteen Babele translation files (200 source documents total). The five PF2e collections have the `pf2e-` prefix, including `pf2e-familiar-abilities`; no SF2e familiar pack is generated. The manifest loads **LevelDB**. The `.db` files are retained as inspectable text snapshots, not as the runtime pack paths for v14.
+The build updates fourteen `packs/src/` directories, textual `.db` snapshots, ready-to-use LevelDB directories and thirteen Babele translation files (200 game-content source documents plus two guide sources). The five PF2e collections have the `pf2e-` prefix, including `pf2e-familiar-abilities`; no SF2e familiar pack is generated. The universal `guide` JournalEntry pack contains separate EN and RU entries and does not use Babele. The manifest loads **LevelDB**. The `.db` files are retained as inspectable text snapshots, not as the runtime pack paths for v14.
 
 Reproducibility is checked by document contents and IDs, not by byte-for-byte equality of LevelDB's internal files. The builder first compiles into a temporary directory, extracts and verifies the documents, then replaces the generated pack.
 

@@ -179,6 +179,12 @@
       "type": "Item",
       "system": "pf2e",
       "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" }
+    },
+    {
+      "name": "guide",
+      "label": "Tech Pets: User Guide / Руководство",
+      "path": "packs/guide",
+      "type": "JournalEntry"
     }
   ],
   "packFolders": [
@@ -198,7 +204,8 @@
         "minibot-creature",
         "minibots",
         "pf2e-minibot-creature",
-        "pf2e-minibots"
+        "pf2e-minibots",
+        "guide"
       ]
     }
   ],

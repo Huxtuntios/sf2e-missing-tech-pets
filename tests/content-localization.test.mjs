@@ -101,6 +101,13 @@ test("Thirteen Babele translation files use stable IDs and primitive display-onl
   const manifest = await json("module.json");
   let count = 0;
   for (const pack of manifest.packs) {
+    if (pack.type === "JournalEntry") {
+      assert.equal(pack.name, "guide");
+      assert.equal(pack.system, undefined);
+      const rows = (await readFile(new URL(`packs/${pack.name}.db`, root), "utf8")).trim().split("\n").map(JSON.parse);
+      assert.deepEqual(rows.map(item => item.name).sort(), ["User Guide (EN)", "Руководство (RU)"].sort());
+      continue;
+    }
     const isCreature = pack.type === "Actor";
     const descPath = isCreature ? "system.details.publicNotes" : "system.description.value";
     const payload = await json(`lang/babele/ru/${manifest.id}.${pack.name}.json`);

@@ -64,12 +64,19 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
  manifest=json.loads(archive.read('module.json'))
  assert not any(pack['name']=='familiar-abilities' and pack['system']=='sf2e' for pack in manifest['packs']),'SF2e familiar duplicate pack'
  assert any(pack['name']=='pf2e-familiar-abilities' and pack['system']=='pf2e' for pack in manifest['packs']),'Отсутствует PF2e familiar pack'
+ assert len(manifest['packs'])==14,'Ожидалось четырнадцать паков'
+ assert any(pack['name']=='guide' and pack['type']=='JournalEntry' and not pack.get('system') for pack in manifest['packs']),'Отсутствует универсальный пак гайда'
+ assert any('guide' in folder.get('packs',[]) for folder in manifest.get('packFolders',[])),'Гайд отсутствует в папке паков'
  for pack in manifest['packs']:
-  assert pack['system'] in ['sf2e','pf2e'] and (pack['type']=='Item' or (pack['type']=='Actor' and pack['name'].endswith('minibot-creature'))),'Некорректный пак'
+  if pack['type']=='JournalEntry':
+   assert pack['name']=='guide' and not pack.get('system'),'Некорректный JournalEntry-пак'
+  else:
+   assert pack['system'] in ['sf2e','pf2e'] and (pack['type']=='Item' or (pack['type']=='Actor' and pack['name'].endswith('minibot-creature'))),'Некорректный пак'
   current=pack['path']+'/CURRENT'
   assert current in names,'Отсутствует готовый LevelDB'
   target=archive.read(current).decode().strip()
   assert target.startswith('MANIFEST-') and '/' not in target and pack['path']+'/'+target in names,'Некорректный CURRENT'
+  if pack['type']=='JournalEntry':continue
   translation='lang/babele/ru/'+manifest['id']+'.'+pack['name']+'.json'
   assert translation in names,'Отсутствует перевод пака'
   payload=json.loads(archive.read(translation))
@@ -78,6 +85,22 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
   source_prefix='packs/src/'+pack['name']+'/'
   ids={json.loads(archive.read(p))['_id'] for p in names if p.startswith(source_prefix) and p.endswith('.json')}
   assert set(payload['entries'])==ids,'Не совпали ID переводов'
+ guide_paths=sorted(p for p in names if p.startswith('packs/src/guide/') and p.endswith('.json'))
+ assert len(guide_paths)==2,'Ожидались два исходника гайда EN/RU'
+ guide_documents=[json.loads(archive.read(p)) for p in guide_paths]
+ assert {d['name'] for d in guide_documents}=={'User Guide (EN)','Руководство (RU)'},'Неполные записи гайда'
+ assert len({d['_id'] for d in guide_documents})==2,'Повторяющиеся ID гайда'
+ guide_by_name={document['name']:document for document in guide_documents}
+ for language,title in [('en','User Guide (EN)'),('ru','Руководство (RU)')]:
+  document=guide_by_name[title]
+  source='docs/guide-'+language+'.md'
+  assert source in names,'Отсутствует исходник гайда '+language
+  headings=[h.strip() for h in re.findall(r'^## (.+)$',archive.read(source).decode('utf-8'),re.M)]
+  assert len(headings)==11,'В гайде должно быть 11 разделов'
+  assert [page['name'] for page in document['pages']]==headings,'Страницы гайда не совпадают с разделами'
+  assert len({page['_id'] for page in document['pages']})==11,'Повторяющиеся ID страниц гайда'
+  for page in document['pages']:
+   assert page['type']=='text' and page['text']['format']==1 and page['text']['content'].strip(),'Пустая или некорректная страница гайда'
  assert 'data/ru-content.json' in names,'Отсутствует русский каталог'
  for script in manifest['esmodules']:assert script in names,'Отсутствует entrypoint'
  for script in ['content-localization.mjs','babele.mjs','customization-sources.mjs','choice-variants.mjs','dailies.mjs','sheet-integration.mjs','exocortex-rules.mjs','exocortex.mjs','exocortex-ui.mjs','exocortex-device-sources.mjs','exocortex-devices.mjs','exocortex-placement.mjs','companion-sources.mjs','companion-sources-ui.mjs','ability-row.mjs','rich-text.mjs']:assert 'scripts/'+script in names,'Отсутствует экзокортекс: '+script
@@ -95,7 +118,8 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
  for language in manifest['languages']:
   translations=json.loads(archive.read(language['path']))
   assert isinstance(translations.get('SFMTP',{}).get('ManualActionHint'),str),'Не разрешается ключ Foundry SFMTP.ManualActionHint'
- assert len([p for p in names if p.startswith('packs/src/') and p.endswith('.json')])==200,'Неполные источники'
+ assert len([p for p in names if p.startswith('packs/src/') and p.endswith('.json') and not p.startswith('packs/src/guide/')])==200,'Неполные игровые источники'
+ assert len(guide_paths)==2,'Неполные исходники гайда'
  assert not any(p.startswith(('node_modules/','.git/','.github/','tests/','tools/')) for p in names),'В ZIP попали файлы разработки'
  assert not any(pathlib.PurePosixPath(p).name in ['LOG','LOG.old','LOCK'] or p.endswith(('.dbtmp','-wal','-shm')) for p in names),'В ZIP попали временные файлы базы'
  assert 'docs/AUDIT-1.8.0.md' in names,'Отсутствует отчёт проверки кандидата'
@@ -106,5 +130,5 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
   { stdio: "pipe" },
 );
 console.log(
-  "Проверены SHA256, версия/тег, манифест, ZIP, тринадцать LevelDB-паков и 200 исходников.",
+  "Проверены SHA256, версия/тег, манифест, ZIP, четырнадцать LevelDB-паков, 200 игровых исходников и два исходника гайда.",
 );
