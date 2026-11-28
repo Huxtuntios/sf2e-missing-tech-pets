@@ -359,6 +359,7 @@ async function syncNow(owner, familiar, selectedIds) {
     }
     return true;
   });
+  const obsoleteIds = new Set(obsolete.map((item) => item.id));
   if (obsolete.length)
     await familiar.deleteEmbeddedDocuments(
       "Item",
@@ -379,6 +380,7 @@ async function syncNow(owner, familiar, selectedIds) {
   );
   let upgraded = 0;
   for (const item of all) {
+    if (obsoleteIds.has(item.id)) continue;
     const source = desiredBySlug.get(item.system?.slug);
     if (!source || !familiarCanRemove(item, owner, familiar)) continue;
     // Целевое состояние сохраняет поля схемы, которых нет в фабрике

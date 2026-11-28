@@ -383,6 +383,31 @@ test("Повторяемая Skilled создаёт независимые ко�
   assert.ok(familiar.items.has(items[0].id));
 });
 
+test("Уменьшение repeatable count не обновляет уже удалённые surplus copies", async () => {
+  const { owner, familiar } = setup();
+  owner.system.attributes.familiarAbilities.value = 3;
+  await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled", "skilled"]);
+  const [retained, ...surplus] = [...familiar.items];
+  for (const item of surplus) {
+    item.source.system.description.value = "Legacy managed description";
+    await item.setFlag(ID, "familiarManaged", {
+      controllerActorId: owner.id,
+      fingerprint: familiarFingerprint(item),
+    });
+    item.update = async () => {
+      throw new Error("deleted item updated");
+    };
+  }
+  const result = await syncFamiliarAbilities(owner, familiar, ["skilled"]);
+  assert.deepEqual(result, {
+    created: 0,
+    removed: 2,
+    protected: 0,
+    upgraded: 0,
+  });
+  assert.deepEqual([...familiar.items.keys()], [retained.id]);
+});
+
 test("Врождённая повторяемая способность учитывается отдельно от управляемых копий", async () => {
   const { owner, familiar } = setup();
   owner.system.attributes.familiarAbilities.value = 3;
