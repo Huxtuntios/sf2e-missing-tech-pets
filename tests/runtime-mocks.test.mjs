@@ -972,12 +972,17 @@ test("RU: заголовки листов и оба менеджера пока�
   assert.equal(h.dialogs.at(-1).window.title, "Фамильяры");
   assert.doesNotMatch(h.dialogs.at(-1).content, /SFMTP\.[A-Za-z]/);
   assert.match(h.dialogs.at(-1).content, /Создать/);
+  assert.doesNotMatch(h.dialogs.at(-1).content, /name="familiar-selection"/);
+  const pf2e = await harness({ system: "pf2e", language: "ru" });
+  const pf2eOwner = new Actor("owner");
+  pf2e.game.actors.set(pf2eOwner.id, pf2eOwner);
+  await pf2e.api.openFamiliar(pf2eOwner);
   assert.match(
-    h.dialogs.at(-1).content,
+    pf2e.dialogs.at(-1).content,
     /<input type="number" name="familiar-selection"[^>]*data-sfmtp-id="skilled"/,
   );
   assert.match(
-    h.dialogs.at(-1).content,
+    pf2e.dialogs.at(-1).content,
     /<input type="checkbox" name="familiar-selection" value="flier"/,
   );
   assert.equal(
