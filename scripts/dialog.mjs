@@ -53,6 +53,7 @@ export class TechPetsDialog extends foundry.applications.api.DialogV2 {
       window: {
         title: configuration.title,
         resizable: options.resizable ?? true,
+        contentClasses: ["sfmtp-window"],
       },
       position: {
         width: Math.min(
@@ -67,7 +68,7 @@ export class TechPetsDialog extends foundry.applications.api.DialogV2 {
               )
             : "auto",
       },
-      content: `<div class="sfmtp-window">${configuration.content}</div>`,
+      content: configuration.content,
       buttons: Object.entries(configuration.buttons ?? {}).map(
         ([action, button]) => ({
           action,

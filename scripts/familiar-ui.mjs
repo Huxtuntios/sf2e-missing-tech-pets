@@ -102,13 +102,18 @@ export async function openFamiliarManager(actor, chosenId = "") {
       });
     })
     .join("");
-  const content = `<div class="sfmtp-familiars"><h3>${esc(owner.name)}</h3><p>${esc(t("FamiliarNativeHint"))}</p><button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button>${sourceWarnings(
-    owner,
-  )
+  const warnings = sourceWarnings(owner)
     .map((key) => `<p class="hint">${esc(t(key))}</p>`)
-    .join(
-      "",
-    )}${linked.length > 1 && !familiar ? `<p>${esc(t("FamiliarAmbiguous"))}</p>` : ""}<div class="form-group"><label>${esc(t("FamiliarActor"))}</label><select name="native-familiar"><option value="">—</option>${candidates.map((a) => `<option value="${esc(a.id)}" ${a.id === familiar?.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div><div class="form-group"><label>${esc(t("FamiliarAttribute"))}</label><select name="familiar-attribute">${attributes.map((key) => `<option value="${key}" ${key === ability ? "selected" : ""}>${esc(t(`FamiliarAttributes.${key}`))}</option>`).join("")}</select></div><div class="sfmtp-action-row"><button type="button" data-familiar-link>${esc(t("FamiliarLink"))}</button><button type="button" data-familiar-create ${linked.length ? "disabled" : ""}>${esc(t("FamiliarCreate"))}</button>${familiar ? `<button type="button" data-familiar-sheet>${esc(t("FamiliarOpenSheet"))}</button>` : ""}</div>${familiar ? `<p>${esc(t("FamiliarSlots"))}: ${all.length} / ${familiarAllowance(owner, familiar)}</p><label>${esc(t("FamiliarOverride"))} <input name="familiar-allowance" type="number" min="0" value="${esc(familiar.getFlag(MODULE_ID, "familiarAllowance") ?? "")}" placeholder="${familiarAllowance(owner, familiar)}"></label><button type="button" data-familiar-allowance>${esc(t("FamiliarSaveAllowance"))}</button><p class="hint">${esc(t("FamiliarAllowanceHint"))}</p>${installed}<button type="button" data-save-innate>${esc(t("FamiliarSaveInnate"))}</button><p class="hint">${esc(t("FamiliarInnateHint"))}</p><button type="button" data-familiar-legacy>${esc(t("FamiliarLegacy"))}</button>` : ""}<hr><label>${esc(t("Search"))} <input type="search" name="familiar-query"></label><div class="sfmtp-familiar-list">${rows}</div><p class="hint">${esc(t("FamiliarSelectionHint"))}</p></div>`;
+    .join("");
+  const familiarActions = `<div class="sfmtp-action-row"><button type="button" data-familiar-link>${esc(t("FamiliarLink"))}</button><button type="button" data-familiar-create ${linked.length ? "disabled" : ""}>${esc(t("FamiliarCreate"))}</button>${familiar ? `<button type="button" data-familiar-sheet>${esc(t("FamiliarOpenSheet"))}</button>` : ""}<button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button></div>`;
+  const familiarConfiguration = familiar
+    ? `<section class="sfmtp-tool-section" data-sfmtp-section="configuration"><h3>${esc(t("Configuration"))}</h3><p>${esc(t("FamiliarSlots"))}: ${all.length} / ${familiarAllowance(owner, familiar)}</p><label for="sfmtp-familiar-allowance">${esc(t("FamiliarOverride"))} <input id="sfmtp-familiar-allowance" name="familiar-allowance" type="number" min="0" value="${esc(familiar.getFlag(MODULE_ID, "familiarAllowance") ?? "")}" placeholder="${familiarAllowance(owner, familiar)}"></label><button type="button" data-familiar-allowance>${esc(t("FamiliarSaveAllowance"))}</button><p class="hint">${esc(t("FamiliarAllowanceHint"))}</p><h4>${esc(t("FamiliarAbilitiesChosen"))}</h4>${installed}<button type="button" data-save-innate>${esc(t("FamiliarSaveInnate"))}</button><p class="hint">${esc(t("FamiliarInnateHint"))}</p></section>`
+    : "";
+  const content = `<div class="sfmtp-familiars">
+    <section class="sfmtp-tool-section" data-sfmtp-section="primary"><h3>${esc(owner.name)}</h3>${warnings}${linked.length > 1 && !familiar ? `<p>${esc(t("FamiliarAmbiguous"))}</p>` : ""}<div class="form-group"><label for="sfmtp-native-familiar">${esc(t("FamiliarActor"))}</label><select id="sfmtp-native-familiar" name="native-familiar"><option value="">—</option>${candidates.map((a) => `<option value="${esc(a.id)}" ${a.id === familiar?.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div><div class="form-group"><label for="sfmtp-familiar-attribute">${esc(t("FamiliarAttribute"))}</label><select id="sfmtp-familiar-attribute" name="familiar-attribute">${attributes.map((key) => `<option value="${key}" ${key === ability ? "selected" : ""}>${esc(t(`FamiliarAttributes.${key}`))}</option>`).join("")}</select></div>${familiarActions}</section>
+    ${familiarConfiguration}
+    <section class="sfmtp-tool-section" data-sfmtp-section="reference"><div class="sfmtp-search-row"><label for="sfmtp-familiar-query">${esc(t("Search"))} <input id="sfmtp-familiar-query" type="search" name="familiar-query"></label></div><div class="sfmtp-familiar-list">${rows}</div><p class="hint">${esc(t("FamiliarSelectionHint"))}</p><details class="sfmtp-disclosure"><summary>${esc(t("SourcesDiagnostics"))}</summary><p>${esc(t("FamiliarNativeHint"))}</p><button type="button" data-familiar-legacy>${esc(t("FamiliarLegacy"))}</button></details></section>
+  </div>`;
   new TechPetsDialog(
     {
       title: t("FamiliarTitle"),
@@ -178,7 +183,7 @@ export async function openFamiliarManager(actor, chosenId = "") {
           if (usingDailies) {
             root
               .querySelector('[name="familiar-query"]')
-              ?.closest("label")
+              ?.closest(".sfmtp-search-row")
               ?.remove();
             root.querySelector(".sfmtp-familiar-list")?.remove();
             root.querySelector("[data-familiar-legacy]")?.remove();
@@ -295,9 +300,13 @@ async function openNativeFamiliarManager(owner, familiar, linked) {
   const attributes = Object.keys(owner.system?.abilities ?? {}).filter((key) =>
     ["str", "dex", "con", "int", "wis", "cha"].includes(key),
   );
-  const content = `<div class="sfmtp-familiars"><h3>${esc(owner.name)}</h3><p>${esc(t("FamiliarNativeHint"))}</p>${available ? "" : `<p class="hint">${esc(t("FamiliarNativeSystemRequired"))}</p>`}<button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button>${sourceWarnings(owner)
+  const warnings = sourceWarnings(owner)
     .map((key) => `<p class="hint">${esc(t(key))}</p>`)
-    .join("")}${linked.length > 1 && !familiar ? `<p>${esc(t("FamiliarAmbiguous"))}</p>` : ""}<div class="form-group"><label>${esc(t("FamiliarActor"))}</label><select name="native-familiar"><option value="">—</option>${candidates.map((actor) => `<option value="${esc(actor.id)}" ${actor.id === familiar?.id ? "selected" : ""}>${esc(actor.name)}</option>`).join("")}</select></div><div class="form-group"><label>${esc(t("FamiliarAttribute"))}</label><select name="familiar-attribute">${attributes.map((key) => `<option value="${key}" ${key === ability ? "selected" : ""}>${esc(t(`FamiliarAttributes.${key}`))}</option>`).join("")}</select></div><div class="sfmtp-action-row"><button type="button" data-familiar-link>${esc(t("FamiliarLink"))}</button><button type="button" data-familiar-create ${linked.length ? "disabled" : ""}>${esc(t("FamiliarCreate"))}</button>${familiar ? `<button type="button" data-familiar-sheet>${esc(t("FamiliarOpenSheet"))}</button>` : ""}</div></div>`;
+    .join("");
+  const content = `<div class="sfmtp-familiars">
+    <section class="sfmtp-tool-section" data-sfmtp-section="primary"><h3>${esc(owner.name)}</h3>${available ? "" : `<p class="hint">${esc(t("FamiliarNativeSystemRequired"))}</p>`}${warnings}${linked.length > 1 && !familiar ? `<p>${esc(t("FamiliarAmbiguous"))}</p>` : ""}<div class="form-group"><label for="sfmtp-native-familiar">${esc(t("FamiliarActor"))}</label><select id="sfmtp-native-familiar" name="native-familiar"><option value="">—</option>${candidates.map((actor) => `<option value="${esc(actor.id)}" ${actor.id === familiar?.id ? "selected" : ""}>${esc(actor.name)}</option>`).join("")}</select></div><div class="form-group"><label for="sfmtp-familiar-attribute">${esc(t("FamiliarAttribute"))}</label><select id="sfmtp-familiar-attribute" name="familiar-attribute">${attributes.map((key) => `<option value="${key}" ${key === ability ? "selected" : ""}>${esc(t(`FamiliarAttributes.${key}`))}</option>`).join("")}</select></div><div class="sfmtp-action-row"><button type="button" data-familiar-link>${esc(t("FamiliarLink"))}</button><button type="button" data-familiar-create ${linked.length ? "disabled" : ""}>${esc(t("FamiliarCreate"))}</button>${familiar ? `<button type="button" data-familiar-sheet>${esc(t("FamiliarOpenSheet"))}</button>` : ""}<button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button></div></section>
+    <details class="sfmtp-disclosure"><summary>${esc(t("SourcesDiagnostics"))}</summary><p>${esc(t("FamiliarNativeHint"))}</p></details>
+  </div>`;
   return new TechPetsDialog(
     {
       title: t("FamiliarTitle"),
