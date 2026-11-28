@@ -631,7 +631,7 @@ test("Ручные записи не превращаются в механик�
   assert.equal(robot.items.size, 2);
   assert.equal(h.api.getRobotData(owner).modifications.length, 2);
 });
-test("Четвёртая коммерческая кастомизация сохраняется в профиле, но не создаёт Item", async () => {
+test("Четвёртая коммерческая кастомизация сохраняется и применяется с предупреждением", async () => {
   const h = await harness();
   const { owner, robot } = await pair(h, {
     baseSlots: 0,
@@ -659,10 +659,15 @@ test("Четвёртая коммерческая кастомизация со�
   const result = await h.api.syncAutomation(owner);
   assert.equal(h.api.getModificationSlots(owner).commercialSlots, 2);
   assert.equal(h.api.getModificationSlots(owner).gradedSlots.commercial, 1);
-  assert.equal(result.skipped, 1);
-  assert.equal([...robot.items].some((item) => item.system.slug === "speakers"), false);
-  assert.equal(robot.items.filter((item) => item.type === "feat").length, 3);
+  assert.equal(result.skipped, 0);
+  assert.ok([...robot.items].some((item) => item.system.slug === "speakers"));
+  assert.equal(robot.items.filter((item) => item.type === "feat").length, 4);
   assert.equal(h.api.getRobotData(owner).modifications.length, 4);
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
+  );
 });
 
 test("Нативный drag-and-drop распознаёт sourceId, повтор не дублирует Items", async () => {
@@ -1115,7 +1120,7 @@ test("Экзокортекс: все варианты доступны чере�
     );
   }
 });
-test("Синхронизация дрона учитывает +2 коммерческих слотов, пропускает превышение и сохраняет уже применённые Items", async () => {
+test("Синхронизация дрона учитывает +2 коммерческих слотов и сохраняет превышение без удаления Items", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {
       baseSlots: 1,
@@ -1169,12 +1174,11 @@ test("Синхронизация дрона учитывает +2 коммерч
   assert.equal(summary.commercialSlots, 2);
   assert.equal(summary.generalTotal, 1);
   await h.api.syncAutomation(owner);
-  for (const slug of ["test-a", "test-b", "test-c"])
+  for (const slug of ["test-a", "test-b", "test-c", "test-d"])
     assert.ok(
       robot.items.find((i) => i.system.slug === slug),
       slug,
     );
-  assert.equal(robot.items.find((i) => i.system.slug === "test-d"), undefined);
   assert.ok(
     h.notifications.some((notification) =>
       notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
@@ -1203,13 +1207,13 @@ test("Синхронизация дрона учитывает +2 коммерч
   );
 });
 
-test("Публичное сохранение принимает превышение слотов как предупреждение и не применяет Item", async () => {
+test("Публичное сохранение принимает превышение слотов как предупреждение", async () => {
   const h = await harness({ captureSheetServices: true });
   const { owner, robot } = await pair(h, { baseSlots: 0 });
   const modifications = [customizationChoice("aquatic-adaptation")];
   await h.sheetServices.saveModifications(owner, robot, modifications);
   assert.deepEqual(h.api.getRobotData(owner).modifications, modifications);
-  assert.equal(robot.items.find((item) => item.system.slug === "aquatic-adaptation"), undefined);
+  assert.ok(robot.items.find((item) => item.system.slug === "aquatic-adaptation"));
   assert.ok(
     h.notifications.some((notification) =>
       notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),

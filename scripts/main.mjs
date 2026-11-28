@@ -1604,9 +1604,6 @@ async function syncAutomationNow(ownerActor) {
     slotSummary.gradedSlots,
   );
   const overSlotCount = capacity.rejected.length;
-  const rejectedCatalogEntries = new Set(
-    capacity.rejected.filter((entry) => !entry.manual && entry.catalogId),
-  );
   const customizationCatalog = (await loadCatalog("robot-customizations.json")).entries;
   const unmet = unmetCustomizationRequirements(
     data.modifications,
@@ -1655,7 +1652,6 @@ async function syncAutomationNow(ownerActor) {
       manualCount++;
       continue;
     }
-    if (rejectedCatalogEntries.has(entry)) continue;
     wanted.push(sourceForSelection(entry, "robot-customization"));
   }
   for (const entry of data.familiarAbilities ?? []) {
@@ -1673,12 +1669,10 @@ async function syncAutomationNow(ownerActor) {
   const wantedSignatures = new Set(
     wanted.map((item) => `${item.kind}:${normalizedSlug(item.catalogId)}`),
   );
-  for (const entry of rejectedCatalogEntries)
-    wantedSignatures.add(`robot-customization:${normalizedSlug(entry.catalogId)}`);
   const resolvedSignatures = new Set();
   const unresolvedKinds = new Set();
   let applied = 0;
-  let skipped = manualCount + rejectedCatalogEntries.size;
+  let skipped = manualCount;
   const toCreate = [];
   const toUpdate = [];
   const updatedIds = new Set();
