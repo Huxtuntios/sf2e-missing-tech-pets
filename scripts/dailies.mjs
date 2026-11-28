@@ -153,7 +153,7 @@ export function createFamiliarDaily() {
       const options = [
         { value: "", label: "—", skipUnique: true },
         ...catalog
-          .filter((entry) => !protectedSlugs.has(entry.id))
+          .filter((entry) => !protectedSlugs.has(entry.id) || entry.repeatable)
           .map((entry) => ({
             value: entry.id,
             label: displayField(entry, "name"),
@@ -204,13 +204,19 @@ export function createFamiliarDaily() {
         if (value) selected.push(value);
       }
       const catalog = await familiarCatalog();
+      for (const item of protectedItems) {
+        const entry = catalog.find((candidate) => candidate.id === item.system?.slug);
+        if (entry?.repeatable) selected.push(entry.id);
+      }
       const seen = new Set();
       for (const id of selected) {
         const entry = catalog.find((candidate) => candidate.id === id);
         if (
           !entry ||
           (!entry.repeatable && seen.has(id)) ||
-          protectedItems.some((item) => item.system?.slug === id)
+          protectedItems.some(
+            (item) => item.system?.slug === id && !entry.repeatable,
+          )
         )
           throw new Error(t("FamiliarSelectionInvalid"));
         seen.add(id);

@@ -9,7 +9,7 @@
 1. В GitHub Desktop выберите рабочую ветку и проверьте полный diff. Исходный ZIP не содержит `.git`, зависимостей, локальных настроек и кэшей; установочный ZIP — отдельный файл.
 2. Версии должны совпадать в `module.json`, `package.json` и обоих полях `package-lock.json` (`version`, `packages[""].version`). Изменение версии оформляется отдельным коммитом `chore(release): prepare 1.9.1`.
 3. Проверьте `CHANGELOG.md`, `README.md`, `README.ru.md` и `docs/RELEASE-NOTES.md`. Заявленные минимумы: SF2e 1.7.2 и PF2e 8.7.0; fallback-пак SF2e familiar не добавляется. Завершённая работа должна входить в 1.9.1, а незавершённые live-гейты — оставаться в Unreleased. Не повышайте `verified` по одному манифесту или mock-тестам.
-4. Автоматическая матрица 1.9.1: `npm run check`, `npm test` 430/430, `npm run package` и проверка ZIP. Live-матрица Foundry 14.371 / SF2e 1.7.2: 85 сценариев, 81 PASS, 4 BLOCKED — PF2e familiar, Anachronism, Dailies и боевой MAP Strike. Эти ограничения не скрывать и не выдавать за PASS.
+4. Автоматическая матрица 1.9.1: `npm run check`, `npm test` 432/432, `npm run package` и проверка ZIP. Live-матрица Foundry 14.371 / SF2e 1.7.2: 85 сценариев, 81 PASS, 4 BLOCKED — PF2e familiar, Anachronism, Dailies и боевой MAP Strike. Эти ограничения не скрывать и не выдавать за PASS.
 5. Не заменяйте поддерживаемую установку и не меняйте пользовательские документы ради проверки кандидата. Для live-проверок используйте резервную копию модуля и тестовый мир; сохраняйте baseline и удаляйте только собственные фикстуры.
 
 ## Локальная сборка

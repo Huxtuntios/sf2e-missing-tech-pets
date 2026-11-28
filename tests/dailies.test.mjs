@@ -347,6 +347,30 @@ test("Dailies разрешает повторяемую Skilled, но сохра
   );
 });
 
+test("Dailies предлагает дополнительную копию protected repeatable Skilled", async () => {
+  const { owner, familiar, daily } = await connected();
+  manual(familiar, "skilled");
+  const rows = await daily.rows(owner, {}, daily.prepare(owner));
+  const selects = rows.filter((row) => row.type === "select");
+  assert.equal(selects.length, 1);
+  assert.ok(selects[0].options.some((option) => option.value === "skilled"));
+});
+
+test("Dailies включает protected repeatable count в запрошенные totals", async () => {
+  const { owner, familiar, daily } = await connected();
+  const protectedSkilled = manual(familiar, "skilled");
+  const custom = daily.prepare(owner);
+  await daily.process(options(owner, { ability1: "skilled" }, custom));
+  assert.equal(familiar.items.size, 2);
+  assert.ok(familiar.items.has(protectedSkilled.id));
+  assert.equal(familiar.writes.created, 1);
+  assert.ok(
+    [...familiar.items].some(
+      (item) => item.id !== protectedSkilled.id && item.system.slug === "skilled",
+    ),
+  );
+});
+
 test("Dailies rows respect the operational budget independently of gameplay allowance", async () => {
   const { owner, familiar, daily } = await connected();
   await familiar.setFlag(ID, "familiarAllowance", 2000);
