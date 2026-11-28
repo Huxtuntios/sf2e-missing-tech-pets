@@ -103,17 +103,6 @@
       }
     },
     {
-      "name": "familiar-abilities",
-      "label": "Tech Pets: Familiar Abilities (SF2e)",
-      "path": "packs/familiar-abilities",
-      "type": "Item",
-      "system": "sf2e",
-      "ownership": {
-        "PLAYER": "OBSERVER",
-        "ASSISTANT": "OWNER"
-      }
-    },
-    {
       "name": "robot-customizations",
       "label": "Tech Pets: Robot Customizations (SF2e)",
       "path": "packs/robot-customizations",
@@ -200,7 +189,6 @@
         "robot-chassis",
         "robot-advanced-maneuvers",
         "robot-support",
-        "familiar-abilities",
         "robot-customizations",
         "pf2e-robot-chassis",
         "pf2e-robot-advanced-maneuvers",

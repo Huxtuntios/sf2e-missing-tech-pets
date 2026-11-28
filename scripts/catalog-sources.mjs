@@ -5,7 +5,7 @@ import {
   buildManeuverSource,
 } from "./item-sources.mjs";
 import { buildCustomizationSource } from "./customization-sources.mjs";
-import { buildFamiliarSource } from "./familiar-sources.mjs";
+import { buildFamiliarSource, NATIVE_SF2E_FAMILIAR_SOURCES } from "./familiar-sources.mjs";
 import { ownPackName, systemId } from "./system-context.mjs";
 import { t } from "./i18n.mjs";
 import { localizeItemSource } from "./content-localization.mjs";
@@ -18,6 +18,14 @@ const builders = {
   "familiar-abilities": buildFamiliarSource,
 };
 export async function catalogDocument(category, entry) {
+  if (category === "familiar-abilities" && systemId() === "sf2e") {
+    const source = NATIVE_SF2E_FAMILIAR_SOURCES[entry?.id];
+    if (!source || typeof globalThis.fromUuid !== "function")
+      throw new Error(t("SourceUnavailable"));
+    const document = await globalThis.fromUuid(source.uuid);
+    if (!document) throw new Error(t("SourceUnavailable"));
+    return document;
+  }
   const builder = Object.hasOwn(builders, category) ? builders[category] : null;
   if (!builder || !entry) throw new Error(t("SourceUnavailable"));
   const source = localizeItemSource(builder(entry, systemId()), category, entry);

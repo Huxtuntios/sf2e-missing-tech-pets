@@ -9,6 +9,8 @@ import {
 } from "./dailies.mjs";
 import { openCompanionSources } from "./companion-sources-ui.mjs";
 import { sourceWarnings } from "./companion-sources.mjs";
+import { systemId } from "./system-context.mjs";
+import { nativeFamiliarAbilitiesAvailable } from "./familiar-sources.mjs";
 // Панель не заменяет системный лист: все броски и подготовка характеристик остаются в SF2e.
 import { TechPetsDialog } from "./dialog.mjs";
 import { MODULE_ID, escapeHTML as esc } from "./item-sources.mjs";
@@ -41,6 +43,8 @@ export async function openFamiliarManager(actor, chosenId = "") {
       ? actor
       : (linked.find((a) => a.id === chosenId) ??
         (linked.length === 1 ? linked[0] : null));
+  if (systemId() === "sf2e")
+    return openNativeFamiliarManager(owner, familiar, linked);
   const usingDailies = familiar && dailiesState(owner, familiar).delegated;
   const catalog = await familiarCatalog();
   const all = familiar ? familiarAbilityItems(familiar) : [];
@@ -275,5 +279,83 @@ export async function openFamiliarManager(actor, chosenId = "") {
       },
     },
     { width: 850, height: 720 },
+  ).render(true);
+}
+
+async function openNativeFamiliarManager(owner, familiar, linked) {
+  const available = await nativeFamiliarAbilitiesAvailable();
+  const legacyDailies = familiar && dailiesState(owner, familiar).enabled;
+  const ability = familiar?.system?.master?.ability ?? "int";
+  const candidates = Array.from(game.actors).filter(
+    (actor) =>
+      actor.type === "familiar" &&
+      actor.isOwner !== false &&
+      (!actor.system?.master?.id || actor.system.master.id === owner.id),
+  );
+  const attributes = Object.keys(owner.system?.abilities ?? {}).filter((key) =>
+    ["str", "dex", "con", "int", "wis", "cha"].includes(key),
+  );
+  const content = `<div class="sfmtp-familiars"><h3>${esc(owner.name)}</h3><p>${esc(t("FamiliarNativeHint"))}</p>${available ? "" : `<p class="hint">${esc(t("FamiliarNativeSystemRequired"))}</p>`}<button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button>${sourceWarnings(owner)
+    .map((key) => `<p class="hint">${esc(t(key))}</p>`)
+    .join("")}${linked.length > 1 && !familiar ? `<p>${esc(t("FamiliarAmbiguous"))}</p>` : ""}<div class="form-group"><label>${esc(t("FamiliarActor"))}</label><select name="native-familiar"><option value="">—</option>${candidates.map((actor) => `<option value="${esc(actor.id)}" ${actor.id === familiar?.id ? "selected" : ""}>${esc(actor.name)}</option>`).join("")}</select></div><div class="form-group"><label>${esc(t("FamiliarAttribute"))}</label><select name="familiar-attribute">${attributes.map((key) => `<option value="${key}" ${key === ability ? "selected" : ""}>${esc(t(`FamiliarAttributes.${key}`))}</option>`).join("")}</select></div><div class="sfmtp-action-row"><button type="button" data-familiar-link>${esc(t("FamiliarLink"))}</button><button type="button" data-familiar-create ${linked.length ? "disabled" : ""}>${esc(t("FamiliarCreate"))}</button>${familiar ? `<button type="button" data-familiar-sheet>${esc(t("FamiliarOpenSheet"))}</button>` : ""}</div></div>`;
+  return new TechPetsDialog(
+    {
+      title: t("FamiliarTitle"),
+      content,
+      buttons: { close: { label: t("Close") } },
+      render: (html) => {
+        html
+          .find("[data-companion-sources]")
+          .on("click", () => openCompanionSources(owner));
+        const run = async (fn) => {
+          try {
+            await fn();
+          } catch (error) {
+            ui.notifications.error(error.message);
+          }
+        };
+        const reopen = () => openFamiliarManager(owner, familiar?.id);
+        html.find('[name="native-familiar"]').on("change", (event) => {
+          const next = game.actors.get(event.currentTarget.value);
+          if (next?.system.master.id === owner.id)
+            return openFamiliarManager(owner, next.id);
+        });
+        html.find("[data-familiar-link]").on("click", () =>
+          run(async () => {
+            const target = game.actors.get(
+              html.find('[name="native-familiar"]').val(),
+            );
+            await linkFamiliar(
+              owner,
+              target,
+              html.find('[name="familiar-attribute"]').val(),
+            );
+            await reopen();
+          }),
+        );
+        html.find("[data-familiar-create]").on("click", () =>
+          run(async () => {
+            const target = await createFamiliar(
+              owner,
+              html.find('[name="familiar-attribute"]').val(),
+            );
+            await openFamiliarManager(owner, target.id);
+          }),
+        );
+        html
+          .find("[data-familiar-sheet]")
+          .on("click", () => familiar?.sheet.render(true));
+        if (legacyDailies) {
+          const container =
+            html.nodes[0].querySelector(".sfmtp-familiars") ?? html.nodes[0];
+          container.insertAdjacentHTML(
+            "afterbegin",
+            dailiesControls(owner, familiar),
+          );
+          bindDailiesControls(html.nodes[0], owner, familiar, reopen);
+        }
+      },
+    },
+    { width: 650, height: "auto", resizable: true },
   ).render(true);
 }

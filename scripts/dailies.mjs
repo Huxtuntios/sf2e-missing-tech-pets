@@ -2,7 +2,7 @@
 // через публичный registerCustomDailies. Формат проверен по Dailies 4.23.1.
 import { t } from "./i18n.mjs";
 import { displayField } from "./content-localization.mjs";
-import { ownPackName } from "./system-context.mjs";
+import { ownPackName, systemId } from "./system-context.mjs";
 import { MODULE_ID, escapeHTML as esc } from "./item-sources.mjs";
 import {
   assertFamiliarAccess,
@@ -67,16 +67,17 @@ export function dailiesState(owner, familiar) {
     linked(owner, familiar),
   );
   const registeredHere = available && registered.has(api);
+  const native = systemId() === "sf2e";
   const conflict = Boolean(
-    enabled && registeredHere && !builtInDisabled(owner, api),
+    !native && enabled && registeredHere && !builtInDisabled(owner, api),
   );
   return {
     active,
     available: Boolean(registeredHere),
     enabled,
     conflict,
-    delegated: enabled && registeredHere,
-    using: enabled && registeredHere && !conflict,
+    delegated: !native && enabled && registeredHere,
+    using: !native && enabled && registeredHere && !conflict,
     temporary: Boolean(familiar && temporaryItems(familiar)),
   };
 }
@@ -262,6 +263,8 @@ export function connectDailies(owner, familiar, enabled) {
     .catch(() => {})
     .then(async () => {
       requireAccess(owner, familiar);
+      if (enabled && systemId() === "sf2e")
+        throw new Error(t("DailiesNotConnected"));
       const saved = owner.getFlag(MODULE_ID, "dailiesFamiliar");
       if (enabled) {
         if (

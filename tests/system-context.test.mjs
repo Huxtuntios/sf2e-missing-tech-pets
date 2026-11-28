@@ -91,8 +91,8 @@ test("Конвертированные источники Familiar и Exocortex 
   assert.equal(matchesCompanionSource(familiar, entry), false);
   assert.equal(isMechanic(actor), false);
 });
-test("SF2e и PF2e packs содержат те же стабильные ID, типы и slug", async () => {
-  for (const pack of ["robot-chassis", "robot-support", "robot-advanced-maneuvers", "robot-customizations", "familiar-abilities"]) {
+test("SF2e и PF2e robot packs содержат те же стабильные ID, типы и slug", async () => {
+  for (const pack of ["robot-chassis", "robot-support", "robot-advanced-maneuvers", "robot-customizations"]) {
     const rows = async (name) => (await readFile(new URL(`packs/${name}.db`, root), "utf8")).trim().split("\n").map(JSON.parse);
     const sf = await rows(pack), pf = await rows("pf2e-" + pack);
     const identity = (item) => [item._id, item.type, item.system.slug];

@@ -36,7 +36,7 @@ async function packSources(name) {
     .sort();
   return Promise.all(names.map((file) => json(`packs/src/${name}/${file}`)));
 }
-test("Манифест v14/PF2e/SF2e, необязательная интеграция 7.6.3 и десять паков", async () => {
+test("Манифест v14/PF2e/SF2e, необязательная интеграция 7.6.3 и тринадцать паков", async () => {
   const manifest = await json("module.json");
   assert.equal(manifest.id, "sf2e-missing-tech-pets");
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
@@ -58,7 +58,7 @@ test("Манифест v14/PF2e/SF2e, необязательная интегр�
     manifest.relationships.recommends[0].compatibility.minimum,
     "7.6.3",
   );
-  assert.equal(manifest.packs.length, 14);
+  assert.equal(manifest.packs.length, 13);
   for (const pack of manifest.packs) {
     assert.equal(pack.system, pack.name.startsWith("pf2e-") ? "pf2e" : "sf2e");
     assert.equal(pack.type, pack.name.endsWith("minibot-creature") ? "Actor" : "Item");
@@ -294,7 +294,7 @@ test("Повторная сборка сохраняет JSON, JSONL и ID; дв
   const before = new Map();
   const names = [
     ...definitions.map(([name]) => name),
-    "familiar-abilities",
+    "pf2e-familiar-abilities",
     "robot-customizations",
   ];
   for (const name of names)
@@ -328,7 +328,7 @@ test("Ключи локализации разрешаются по пути Fou
           : leaves(entry, fullKey);
       });
     const entries = leaves(translations.SFMTP);
-    assert.equal(entries.length, 425);
+    assert.equal(entries.length, 426);
     for (const [key, value] of entries) {
       assert.equal(typeof value, "string");
       assert.ok(lookup(translations, `SFMTP.${key}`));

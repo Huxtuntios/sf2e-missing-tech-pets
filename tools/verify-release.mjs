@@ -62,6 +62,8 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
  assert all(not p.startswith('/') and '..' not in pathlib.PurePosixPath(p).parts for p in names),'Небезопасный путь'
  assert archive.read('module.json')==(folder/'module.json').read_bytes(),'Манифесты различаются'
  manifest=json.loads(archive.read('module.json'))
+ assert not any(pack['name']=='familiar-abilities' and pack['system']=='sf2e' for pack in manifest['packs']),'SF2e familiar duplicate pack'
+ assert any(pack['name']=='pf2e-familiar-abilities' and pack['system']=='pf2e' for pack in manifest['packs']),'Отсутствует PF2e familiar pack'
  for pack in manifest['packs']:
   assert pack['system'] in ['sf2e','pf2e'] and (pack['type']=='Item' or (pack['type']=='Actor' and pack['name'].endswith('minibot-creature'))),'Некорректный пак'
   current=pack['path']+'/CURRENT'
@@ -93,7 +95,7 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
  for language in manifest['languages']:
   translations=json.loads(archive.read(language['path']))
   assert isinstance(translations.get('SFMTP',{}).get('ManualActionHint'),str),'Не разрешается ключ Foundry SFMTP.ManualActionHint'
- assert len([p for p in names if p.startswith('packs/src/') and p.endswith('.json')])==238,'Неполные источники'
+ assert len([p for p in names if p.startswith('packs/src/') and p.endswith('.json')])==200,'Неполные источники'
  assert not any(p.startswith(('node_modules/','.git/','.github/','tests/','tools/')) for p in names),'В ZIP попали файлы разработки'
  assert not any(pathlib.PurePosixPath(p).name in ['LOG','LOG.old','LOCK'] or p.endswith(('.dbtmp','-wal','-shm')) for p in names),'В ZIP попали временные файлы базы'
  assert 'docs/AUDIT-1.8.0.md' in names,'Отсутствует отчёт проверки кандидата'
@@ -104,5 +106,5 @@ with zipfile.ZipFile(folder/'module.zip') as archive:
   { stdio: "pipe" },
 );
 console.log(
-  "Проверены SHA256, версия/тег, манифест, ZIP, четырнадцать LevelDB-паков и 238 исходников.",
+  "Проверены SHA256, версия/тег, манифест, ZIP, тринадцать LevelDB-паков и 200 исходников.",
 );

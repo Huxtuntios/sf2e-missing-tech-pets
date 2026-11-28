@@ -69,6 +69,7 @@ if (catalog.entries.length !== 5)
 for (const { system, definition } of ["sf2e", "pf2e"].flatMap((system) =>
   definitions.map((definition) => ({ system, definition })),
 )) {
+  if (system === "sf2e" && definition.name === "familiar-abilities") continue;
   const { prefix, builder, entries = catalog.entries } = definition;
   const name = ownPackName(definition.name, system);
   const sourceDir = path.join(root, "packs/src", name);

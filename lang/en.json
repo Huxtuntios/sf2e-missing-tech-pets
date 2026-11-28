@@ -144,6 +144,7 @@
     "FamiliarOpenItem": "Open ability",
     "FamiliarRequires": "Required abilities",
     "FamiliarNativeHint": "Uses the native familiar actor and sheet of the active PF2e or SF2e system. The system calculates statistics from the master; this panel does not grant a familiar feat or duplicate that engine.",
+    "FamiliarNativeSystemRequired": "SF2e 1.7.2 or newer is required for the native familiar ability catalog. Update SF2e; this module will not create replacement ability Items.",
     "FamiliarActor": "Familiar actor",
     "FamiliarAttribute": "Master attribute used by the familiar",
     "FamiliarLink": "Link / save attribute",

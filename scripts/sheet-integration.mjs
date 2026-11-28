@@ -3,6 +3,7 @@ import { openCatalogSource } from "./catalog-sources.mjs";
 import { abilityRow, bindAbilityRows } from "./ability-row.mjs";
 import { enrichRowBodies } from "./rich-text.mjs";
 import { displayField } from "./content-localization.mjs";
+import { systemId } from "./system-context.mjs";
 import { unmetCustomizationRequirements } from "./exocortex-rules.mjs";
 import {
   dailiesState,
@@ -170,6 +171,7 @@ export function registerSheetIntegration(services) {
         ? familiarOwner(actor)
         : robotController(actor, services.getRobotData);
     if (!controller) return;
+    if (actor.type === "familiar" && systemId() === "sf2e") return;
     const target =
       actor.type === "familiar"
         ? root

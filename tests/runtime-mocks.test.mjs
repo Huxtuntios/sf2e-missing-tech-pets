@@ -914,7 +914,7 @@ test("Способности фамильяра импортируются на 
 });
 
 test("Старые familiar-записи не применяются к роботу повторно; прежний Item сохраняется", async () => {
-  const h = await harness(),
+  const h = await harness({ system: "pf2e" }),
     { owner, robot } = await pair(h, {
       familiarAbilities: [
         { id: "old", catalogId: "tough", name: "Tough", category: "pet" },
@@ -942,13 +942,13 @@ test("Старые familiar-записи не применяются к робо
   });
   const available = JSON.parse(
     await readFile(
-      path.join(root, "packs/src/familiar-abilities/tough.json"),
+      path.join(root, "packs/src/pf2e-familiar-abilities/tough.json"),
       "utf8",
     ),
   );
   h.packs.set(
-    ID + ".familiar-abilities",
-    pack(ID + ".familiar-abilities", [available]),
+    ID + ".pf2e-familiar-abilities",
+    pack(ID + ".pf2e-familiar-abilities", [available]),
   );
   const result = await h.api.syncAutomation(owner);
   assert.ok(robot.items.has(old.id));

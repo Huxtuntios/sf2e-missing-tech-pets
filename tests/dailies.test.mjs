@@ -108,7 +108,7 @@ function setup() {
   const owner = new MockActor("owner"),
     familiar = new MockActor("familiar", "familiar", owner.id);
   globalThis.game = {
-    system: { id: "sf2e" },
+    system: { id: "pf2e" },
     modules: new Map([["pf2e-animal-companions", { active: true }]]),
     actors: new Collection([
       [owner.id, owner],
@@ -375,7 +375,7 @@ test("Подготовка использует старую безопасну�
   assert.equal(created.flags[D], undefined);
   assert.match(
     opts.messages.entries[0][1].uuid,
-    /Compendium.sf2e-missing-tech-pets.familiar-abilities.Item./,
+    /Compendium.sf2e-missing-tech-pets.pf2e-familiar-abilities.Item./,
   );
   await daily.process(
     options(owner, { ability1: "darkvision" }, daily.prepare(owner)),

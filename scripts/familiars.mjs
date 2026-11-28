@@ -240,6 +240,7 @@ async function syncNow(owner, familiar, selectedIds) {
     familiar.system?.master?.id !== owner.id
   )
     fail("FamiliarAccess");
+  if (systemId() === "sf2e") fail("FamiliarNativeSystemRequired");
   if (
     !Array.isArray(selectedIds) ||
     selectedIds.some((id) => typeof id !== "string")

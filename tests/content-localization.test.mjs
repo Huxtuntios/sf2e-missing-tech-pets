@@ -53,9 +53,10 @@ test("display.description локализованного каталогов до
   assert.equal(displayField(en, "description"), "It gains a fly Speed of 25 feet.");
 });
 for (const system of ["sf2e", "pf2e"]) {
-  test(`${system}: all 89 documents translate without changing mechanics, flags or UUIDs`, () => {
+  test(`${system}: all supplied documents translate without changing mechanics, flags or UUIDs`, () => {
     let count = 0;
     for (const [name, builder, family] of definitions) {
+      if (system === "sf2e" && name === "familiar-abilities") continue;
       for (const entry of catalogs[family].entries) {
         const source = builder(entry, system);
         source.flags.userData = { note: "preserve unknown flags" };
@@ -70,12 +71,13 @@ for (const system of ["sf2e", "pf2e"]) {
         count++;
       }
     }
-    assert.equal(count, 89);
+    assert.equal(count, system === "sf2e" ? 51 : 89);
   });
 }
 for (const system of ["sf2e", "pf2e"]) {
   test(`${system}: localization of an already-translated pack preserves condition links`, async () => {
     for (const [category, builder, family] of definitions) {
+      if (system === "sf2e" && category === "familiar-abilities") continue;
       const pack = system === "pf2e" ? `pf2e-${category}` : category;
       const payload = await json(`lang/babele/ru/sf2e-missing-tech-pets.${pack}.json`);
       const sources = (await readFile(new URL(`packs/${pack}.db`, root), "utf8")).trim().split("\n").map(JSON.parse);
@@ -95,7 +97,7 @@ for (const system of ["sf2e", "pf2e"]) {
     }
   });
 }
-test("Fourteen Babele translation files use stable IDs and primitive display-only mappings", async () => {
+test("Thirteen Babele translation files use stable IDs and primitive display-only mappings", async () => {
   const manifest = await json("module.json");
   let count = 0;
   for (const pack of manifest.packs) {
@@ -117,7 +119,7 @@ test("Fourteen Babele translation files use stable IDs and primitive display-onl
       count++;
     }
   }
-  assert.equal(count, 238);
+  assert.equal(count, 200);
 });
 test("Content translation preserves action costs, manual status and conditional thresholds", () => {
   const focus = translations["familiar-abilities"].entries["familiar-focus"];

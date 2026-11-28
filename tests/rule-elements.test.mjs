@@ -18,13 +18,13 @@ const familiars = await json("data/familiar-abilities.json");
 const customizations = await json("data/robot-customizations.json");
 const minibots = await json("data/minibots.json");
 const effects = await json("data/item-effects.json");
-const familiar = (id, system = "sf2e") =>
+const familiar = (id, system = "pf2e") =>
   buildFamiliarSource(familiars.entries.find((e) => e.id === id), system);
 const customization = (id, system = "sf2e") =>
   buildCustomizationSource(customizations.entries.find((e) => e.id === id), system);
 const keys = (source) => source.system.rules.map((r) => r.key);
 
-test("Фамильяры: шесть новых пассивных способностей используют нативные RE", () => {
+test("Фамильяры PF2e: шесть пассивных способностей используют нативные RE", () => {
   assert.deepEqual(keys(familiar("amphibious")), ["BaseSpeed", "BaseSpeed", "ActorTraits"]);
   assert.deepEqual(familiar("amphibious").system.rules[2].add, ["amphibious"]);
   // Обе скорости выводятся из большей (land/swim), а не фиксированных 25:
@@ -40,7 +40,7 @@ test("Фамильяры: шесть новых пассивных способ�
   assert.deepEqual(familiar("damage-avoidance").system.rules[1].outcome, ["success", "criticalSuccess"]);
 
   assert.deepEqual(keys(familiar("elemental")), ["ChoiceSet", "ActorTraits", "Immunity"]);
-  assert.deepEqual(familiar("elemental").system.rules[2].type, ["bleed", "paralyzed", "poison", "sleep", "{item|flags.sf2e.rulesSelections.element}"]);
+  assert.deepEqual(familiar("elemental").system.rules[2].type, ["bleed", "paralyzed", "poison", "sleep", "{item|flags.pf2e.rulesSelections.element}"]);
 
   assert.deepEqual(keys(familiar("fast-movement")), ["ChoiceSet", "BaseSpeed"]);
   assert.equal(familiar("fast-movement").system.rules[1].value, 40);
@@ -56,12 +56,10 @@ test("Фамильяры: шесть новых пассивных способ�
   assert.equal(familiar("skilled").system.rules[1].value, "@actor.masterAttributeModifier");
 });
 
-test("Фамильяры: PF2e убирает computers/piloting и переключает namespace флагов", () => {
-  const sf = familiar("skilled", "sf2e").system.rules[0].choices.map((c) => c.value);
+test("Фамильяры PF2e: computers/piloting отсутствуют, выборы используют flags.pf2e", () => {
   const pf = familiar("skilled", "pf2e").system.rules[0].choices.map((c) => c.value);
-  assert.ok(sf.includes("computers") && sf.includes("piloting"));
   assert.ok(!pf.includes("computers") && !pf.includes("piloting"));
-  assert.equal(sf.length - pf.length, 2);
+  assert.equal(pf.length, 14);
   assert.equal(familiar("skilled", "pf2e").system.rules[1].selector, "{item|flags.pf2e.rulesSelections.skill}");
   assert.equal(familiar("elemental", "pf2e").system.rules[2].type.at(-1), "{item|flags.pf2e.rulesSelections.element}");
   assert.doesNotMatch(JSON.stringify(familiar("resistance", "pf2e")), /flags\.sf2e/);

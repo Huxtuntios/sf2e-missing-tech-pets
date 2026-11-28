@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const hooks = new Map();
+globalThis.Hooks = { on: (name, callback) => hooks.set(name, callback) };
+globalThis.foundry = {
+  utils: { escapeHTML: (value) => String(value ?? "") },
+};
+const catalog = JSON.parse(
+  await readFile(new URL("../data/familiar-abilities.json", import.meta.url), "utf8"),
+);
+const { registerSheetIntegration } = await import("../scripts/sheet-integration.mjs");
+
+class Collection extends Map {
+  [Symbol.iterator]() {
+    return this.values();
+  }
+}
+function panelElement() {
+  const search = { addEventListener() {} };
+  const save = { addEventListener() {} };
+  return {
+    className: "",
+    innerHTML: "",
+    addEventListener() {},
+    insertAdjacentHTML() {},
+    querySelector(selector) {
+      if (selector === "[data-sfmtp-search]") return search;
+      if (selector === "[data-sfmtp-save]") return save;
+      return null;
+    },
+    querySelectorAll() { return []; },
+  };
+}
+function setup(system) {
+  let fetchCalls = 0;
+  const appended = [];
+  const owner = {
+    id: "owner",
+    type: "character",
+    isOwner: true,
+    level: 6,
+    system: { attributes: { familiarAbilities: { value: 2 } } },
+    items: new Collection(),
+    getFlag() {},
+  };
+  const familiar = {
+    id: "familiar",
+    type: "familiar",
+    isOwner: true,
+    system: { master: { id: owner.id, ability: "int" } },
+    items: new Collection(),
+    getFlag() {},
+  };
+  const target = { append: (panel) => appended.push(panel) };
+  const section = { querySelector: () => target };
+  const anchor = { closest: () => section };
+  const root = {
+    contains: (node) => node === target,
+    querySelector: (selector) =>
+      selector === '[data-action="browse-abilities"][data-action-category="familiar"]'
+        ? anchor
+        : null,
+    querySelectorAll: () => [],
+  };
+  globalThis.game = {
+    system: { id: system },
+    actors: new Collection([
+      [owner.id, owner],
+      [familiar.id, familiar],
+    ]),
+    modules: new Map(),
+    i18n: { lang: "en", localize: (key) => key },
+  };
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return { ok: true, json: async () => structuredClone(catalog) };
+  };
+  globalThis.document = { createElement: () => panelElement() };
+  globalThis.ui = { notifications: { info() {}, warn() {}, error() {} } };
+  registerSheetIntegration({});
+  return {
+    familiar,
+    root,
+    appended,
+    get fetchCalls() { return fetchCalls; },
+    render: hooks.get("renderActorSheetPF2e"),
+  };
+}
+
+test("SF2e native familiar sheet render adds no module ability editor", async () => {
+  const context = setup("sf2e");
+  await context.render({ actor: context.familiar }, context.root);
+  assert.equal(context.fetchCalls, 0);
+  assert.equal(context.appended.length, 0);
+});
+
+test("PF2e familiar sheet keeps the local 38-ability editor", async () => {
+  const context = setup("pf2e");
+  await context.render({ actor: context.familiar }, context.root);
+  assert.equal(context.fetchCalls, 1);
+  assert.equal(context.appended.length, 1);
+  assert.match(context.appended[0].innerHTML, /InlineFamiliarTitle/);
+  assert.equal((context.appended[0].innerHTML.match(/data-sfmtp-id=/g) ?? []).length, 38);
+});
