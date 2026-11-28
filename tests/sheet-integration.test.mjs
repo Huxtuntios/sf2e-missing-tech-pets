@@ -136,9 +136,9 @@ test("Повторяемые улучшения меняются по числу
   );
   assert.deepEqual(smaller, [old]);
 });
-test("Отвергаются дробные, отрицательные и чрезмерные количества", () => {
+test("Небезопасные и чрезмерные количества отклоняются, а 60 копий остаются допустимыми", () => {
   setup();
-  for (const count of [-1, 0.5, NaN, Infinity, 51])
+  for (const count of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, 1001])
     assert.throws(() =>
       selectedModifications(
         [],
@@ -148,22 +148,30 @@ test("Отвергаются дробные, отрицательные и чр�
         () => "new",
       ),
     );
+  const many = selectedModifications(
+    [],
+    catalog,
+    { [repeatable.id]: 60 },
+    "superior",
+    () => "new",
+  );
+  assert.equal(many.length, 60);
   assert.throws(() =>
     selectedModifications([], catalog, { [id]: 2 }, "superior", () => "new"),
   );
 });
-test("Недоступная ступень не выдаётся, но старую запись можно оставить или снять", () => {
+test("Нестандартная ступень сохраняется, а прежнюю запись можно оставить или снять", () => {
   setup();
   const high = catalog.find((entry) => entry.grade === "superior");
-  assert.throws(() =>
-    selectedModifications(
-      [],
-      catalog,
-      { [high.id]: 1 },
-      "commercial",
-      () => "new",
-    ),
+  const added = selectedModifications(
+    [],
+    catalog,
+    { [high.id]: 1 },
+    "commercial",
+    () => "new",
   );
+  assert.equal(added.length, 1);
+  assert.equal(added[0].catalogId, high.id);
   const old = { id: "saved", catalogId: high.id };
   assert.deepEqual(
     selectedModifications(
@@ -186,7 +194,7 @@ test("Недоступная ступень не выдаётся, но стар
     [],
   );
 });
-test("Linguistic Upload и Glow Up требуют Artificial Personality или Sapient", () => {
+test("Linguistic Upload и Glow Up сохраняются без блокирующей проверки requiresAny", () => {
   setup();
   const add = (previous, counts) =>
     selectedModifications(previous, catalog, counts, "superior", () => "new");
@@ -195,10 +203,11 @@ test("Linguistic Upload и Glow Up требуют Artificial Personality или 
       catalog.find((entry) => entry.id === id).requiresAny,
       ["artificial-personality", "sapient"],
     );
-    assert.throws(() => add([], { [id]: 1 }), /CustomizationRequires/);
-    assert.throws(
-      () => add([{ id: "note", manual: true, catalogId: "sapient" }], { [id]: 1 }),
-      /CustomizationRequires/,
+    assert.equal(add([], { [id]: 1 })[0].catalogId, id);
+    assert.equal(
+      add([{ id: "note", manual: true, catalogId: "sapient" }], { [id]: 1 })
+        .length,
+      2,
     );
     for (const base of ["artificial-personality", "sapient"])
       assert.equal(add([], { [base]: 1, [id]: 1 }).length, 2);
@@ -207,12 +216,13 @@ test("Linguistic Upload и Glow Up требуют Artificial Personality или 
     { id: "ap", catalogId: "artificial-personality" },
     { id: "lu", catalogId: "linguistic-upload" },
   ];
-  assert.throws(
-    () => add(both, { "artificial-personality": 0 }),
-    /CustomizationRequires/,
+  assert.deepEqual(add(both, { "artificial-personality": 0 }), [
+    both[1],
+  ]);
+  assert.deepEqual(
+    add(both, { "artificial-personality": 0, "linguistic-upload": 0 }),
+    [],
   );
-  assert.deepEqual(add(both, { "artificial-personality": 0, "linguistic-upload": 0 }), []);
-  // Ранее сохранённое нарушение не мешает правке других записей.
   const legacy = [{ id: "lu", catalogId: "linguistic-upload" }];
   assert.equal(add(legacy, { cameras: 1 }).length, 2);
 });

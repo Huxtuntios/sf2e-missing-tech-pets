@@ -8,8 +8,6 @@
   text-align: left;
 }
 .sfmtp-entry-list {
-  max-height: 460px;
-  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -36,8 +34,7 @@
   border-bottom: 1px solid var(--color-border-light-2);
 }
 .sfmtp-description {
-  max-height: 360px;
-  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .sfmtp-action-row {
@@ -46,9 +43,65 @@
   gap: 0.35rem;
   margin: 0.5rem 0;
 }
+.sfmtp-action-row button {
+  height: auto;
+  min-height: 1.8rem;
+  white-space: normal;
+}
+.sfmtp-tool-section {
+  min-inline-size: 0;
+  margin-block: 0.75rem;
+}
+.sfmtp-tool-section + .sfmtp-tool-section,
+.sfmtp-device-section {
+  border-top: 1px solid var(--color-border-light-2, #bbb);
+  padding-block-start: 0.5rem;
+}
+.sfmtp-tool-section > h3,
+.sfmtp-tool-section > h4,
+.sfmtp-device-section > h3 {
+  margin-block: 0.25rem 0.5rem;
+}
+.sfmtp-disclosure,
+.sfmtp-reference {
+  margin-block: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--color-border-light-primary, #888);
+  border-radius: 4px;
+}
+.sfmtp-disclosure > summary,
+.sfmtp-reference > summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-block-size: 24px;
+}
+.sfmtp-disclosure[open] > summary,
+.sfmtp-reference[open] > summary {
+  margin-block-end: 0.5rem;
+}
+.sfmtp-search-row {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 0.5rem;
+  background: var(--color-bg, var(--color-cool-background, #fff));
+}
+.sfmtp-search-row label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.sfmtp-search-row input {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+.sfmtp-dialog :where(button, input, select, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-focus-outline, #5b8dd9);
+  outline-offset: 2px;
+}
 .sfmtp-catalog-list {
-  max-height: 520px;
-  overflow: auto;
   margin-top: 0.5rem;
 }
 .sfmtp-catalog-row {
@@ -70,11 +123,7 @@
   margin-left: 0.25rem;
 }
 
-/* Панель фамильяра: список прокручивается, описания не загружают основной лист. */
-.sfmtp-familiar-list {
-  max-height: 390px;
-  overflow-y: auto;
-}
+/* Панель фамильяра: описания не загружают основной лист. */
 .sfmtp-familiars .sfmtp-familiar-entry {
   display: block;
   text-align: left;
@@ -168,8 +217,6 @@
   overflow-wrap: anywhere;
 }
 .sfmtp-inline-catalog {
-  max-height: min(350px, 45dvh);
-  overflow-y: auto;
   margin: 0.5rem 0;
 }
 .sfmtp-inline-entry {
@@ -198,22 +245,45 @@
   min-height: 2rem;
   white-space: normal;
 }
-/* Прокручивается содержимое, а не скрытая за границей экрана нижняя часть окна. */
+/* Единственный scroll container диалога — нативный window-content DialogV2. */
 .sfmtp-dialog {
   max-height: calc(100dvh - 32px);
   max-width: calc(100vw - 24px);
 }
-.sfmtp-dialog .sfmtp-window {
-  max-height: max(120px, calc(100dvh - 180px));
-  overflow: auto;
+.sfmtp-dialog .window-content {
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
+  container-type: inline-size;
 }
 .sfmtp-dialog .dialog-buttons {
   flex-wrap: wrap;
 }
-
-.sfmtp-dialog .window-content { min-height: 0; overflow: auto; }
+@container (max-width: 560px) {
+  .sfmtp-pack-grid {
+    grid-template-columns: 1fr;
+  }
+  .sfmtp-action-row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .sfmtp-row-header {
+    align-items: flex-start;
+  }
+  .sfmtp-row-controls {
+    flex-wrap: wrap;
+  }
+  .sfmtp-row-controls button,
+  .sfmtp-row-meta {
+    white-space: normal;
+  }
+  .sfmtp-sources th,
+  .sfmtp-sources td {
+    padding: 0.2rem;
+  }
+}
 
 /* Полные описания сохраняют абзацы и не обрезаются по высоте строки. */
 .sfmtp-rules-text {

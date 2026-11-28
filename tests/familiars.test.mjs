@@ -7,6 +7,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { extractPack } from "@foundryvtt/foundryvtt-cli";
 import { buildFamiliarSource } from "../scripts/familiar-sources.mjs";
+import * as familiarServices from "../scripts/familiars.mjs";
 import { initializeContentLocalization } from "../scripts/content-localization.mjs";
 import {
   linkFamiliar,
@@ -121,7 +122,7 @@ function setup() {
   const owner = new MockActor("owner"),
     familiar = new MockActor("familiar", "familiar", owner.id);
   globalThis.game = {
-    system: { id: "sf2e" },
+    system: { id: "pf2e" },
     modules: new Map([["pf2e-animal-companions", { active: true }]]),
     actors: new Collection([
       [owner.id, owner],
@@ -137,13 +138,44 @@ function setup() {
   return { owner, familiar };
 }
 const rejectsKey = (promise, key) => assert.rejects(promise, new RegExp(key));
-test("38 полных SF2e Action Items с неизменяемыми уникальными ID и источниками", () => {
+test("UI-счётчики повторяемых способностей преобразуются в список без потери копий", () => {
+  setup();
+  const convert = familiarServices.familiarSelectionIds;
+  assert.equal(typeof convert, "function");
+  assert.deepEqual(
+    convert([
+      { type: "checkbox", value: "flier", checked: true },
+      { type: "checkbox", value: "darkvision", checked: false },
+      { type: "number", value: "2", dataset: { sfmtpId: "skilled" } },
+    ]),
+    ["flier", "skilled", "skilled"],
+  );
+  assert.throws(() =>
+    convert([
+      { type: "number", value: "1.5", dataset: { sfmtpId: "skilled" } },
+    ]),
+  );
+  assert.throws(() =>
+    convert(
+      [{ type: "number", value: "2", dataset: { sfmtpId: "skilled" } }],
+      1,
+    ),
+  );
+  assert.throws(() =>
+    convert(
+      [{ type: "number", value: "1001", dataset: { sfmtpId: "skilled" } }],
+      2000,
+    ),
+    /FamiliarWorkLimit/,
+  );
+});
+test("38 полных PF2e Action Items с неизменяемыми уникальными ID и источниками", () => {
   assert.equal(catalog.entries.length, 38);
   assert.equal(new Set(catalog.entries.map((e) => e.itemId)).size, 38);
   for (const entry of catalog.entries) {
     assert.ok(entry.description.length > 20);
     assert.equal(Object.hasOwn(entry, "sourceUrl"), false);
-    const source = buildFamiliarSource(entry);
+    const source = buildFamiliarSource(entry, "pf2e");
     assert.equal(
       source._id,
       createHash("sha256")
@@ -156,11 +188,11 @@ test("38 полных SF2e Action Items с неизменяемыми уника
     assert.equal(source.system.slug, entry.id);
     assert.equal(
       source.flags.core.sourceId,
-      `Compendium.${ID}.familiar-abilities.Item.${entry.itemId}`,
+      `Compendium.${ID}.pf2e-familiar-abilities.Item.${entry.itemId}`,
     );
     assert.doesNotMatch(
       JSON.stringify(source),
-      /systems\/pf2e|flags\.pf2e|Compendium\.pf2e\./,
+      /systems\/sf2e|flags\.sf2e|Compendium\.sf2e\./,
     );
     if (entry.automation === "manual")
       assert.deepEqual(source.system.rules, []);
@@ -179,7 +211,7 @@ test("В Rule Elements только сверенные пассивные схе
         ),
       );
   assert.equal(
-    buildFamiliarSource(catalog.entries.find((e) => e.id === "familiar-focus"))
+    buildFamiliarSource(catalog.entries.find((e) => e.id === "familiar-focus"), "pf2e")
       .system.actions.value,
     2,
   );
@@ -192,9 +224,9 @@ test("В Rule Elements только сверенные пассивные схе
     /Vital Bond/,
   );
 });
-test("38 LevelDB документов совпадают с JSONL, фабрикой и редактируемыми источниками", async () => {
-  const output = await mkdtemp(path.join(tmpdir(), "sfmtp-familiars-"));
-  await extractPack(path.join(root, "packs/familiar-abilities"), output, {
+test("38 PF2e LevelDB документов совпадают с JSONL, фабрикой и редактируемыми источниками", async () => {
+  const output = await mkdtemp(path.join(tmpdir(), "sfmtp-pf2e-familiars-"));
+  await extractPack(path.join(root, "packs/pf2e-familiar-abilities"), output, {
     log: false,
   });
   const files = (await readdir(output)).filter((file) =>
@@ -202,7 +234,7 @@ test("38 LevelDB документов совпадают с JSONL, фабрик�
   );
   assert.equal(files.length, 38);
   const jsonl = (
-    await readFile(path.join(root, "packs/familiar-abilities.db"), "utf8")
+    await readFile(path.join(root, "packs/pf2e-familiar-abilities.db"), "utf8")
   )
     .trim()
     .split("\n")
@@ -211,7 +243,7 @@ test("38 LevelDB документов совпадают с JSONL, фабрик�
     const source = JSON.parse(await readFile(path.join(output, file), "utf8"));
     delete source._key;
     const entry = catalog.entries.find((e) => e.itemId === source._id);
-    assert.deepEqual(source, buildFamiliarSource(entry));
+    assert.deepEqual(source, buildFamiliarSource(entry, "pf2e"));
     assert.deepEqual(
       source,
       jsonl.find((e) => e._id === source._id),
@@ -220,7 +252,7 @@ test("38 LevelDB документов совпадают с JSONL, фабрик�
       source,
       JSON.parse(
         await readFile(
-          path.join(root, "packs/src/familiar-abilities", entry.id + ".json"),
+          path.join(root, "packs/src/pf2e-familiar-abilities", entry.id + ".json"),
           "utf8",
         ),
       ),
@@ -259,11 +291,12 @@ test("Нельзя создавать дубликат фамильяра или
 test("Фамильяры доступны без Companion Compendia в обеих системах; права проверяются", async () => {
   const { owner, familiar } = setup();
   game.modules.get("pf2e-animal-companions").active = false;
-  await syncFamiliarAbilities(owner, familiar, []);
-  game.system.id = "pf2e";
   await syncFamiliarAbilities(owner, familiar, ["flier"]);
   assert.match([...familiar.items][0].source.img, /^systems\/pf2e\//);
   assert.match([...familiar.items][0].flags.core.sourceId, /\.pf2e-familiar-abilities\./);
+  game.system.id = "sf2e";
+  await rejectsKey(syncFamiliarAbilities(owner, familiar, []), "FamiliarNativeSystemRequired");
+  assert.equal(familiar.items.size, 1);
   game.system.id = "other";
   await rejectsKey(syncFamiliarAbilities(owner, familiar, []), "SystemMismatch");
   game.system.id = "sf2e";
@@ -287,9 +320,10 @@ test("Без источника и нативного счётчика лими�
   assert.equal(familiarAllowance(owner, familiar), 0);
   await rejectsKey(syncFamiliarAbilities(owner, familiar, ["flier"]), "FamiliarLimit");
   assert.equal(familiar.writes.created, 0);
+  game.modules.set("sf2e-anachronism", { active: true });
   const grant = new Item({
-    name: "Familiar", type: "feat", system: {},
-    flags: { core: { sourceId: "Compendium.sf2e.feats.Item.Lxp9qwru0FVWmoE7" } },
+    name: "Familiar", type: "feat", system: { slug: "familiar", traits: { value: ["technomancer"] } },
+    flags: { core: { sourceId: "Compendium.sf2e-anachronism.feats.Item.Lxp9qwru0FVWmoE7" } },
   });
   owner.items.set(grant.id, grant);
   assert.equal(familiarAllowance(owner, familiar), 2);
@@ -297,6 +331,8 @@ test("Без источника и нативного счётчика лими�
   assert.equal(familiarAllowance(owner, familiar), 5);
   await familiar.setFlag(ID, "familiarAllowance", 0);
   assert.equal(familiarAllowance(owner, familiar), 0);
+  await familiar.setFlag(ID, "familiarAllowance", 60);
+  assert.equal(familiarAllowance(owner, familiar), 60);
 });
 test("Повторная синхронизация не создаёт копии даже после добавления системных полей", async () => {
   const { owner, familiar } = setup();
@@ -330,6 +366,92 @@ test("Повторная синхронизация не создаёт копи
   });
   assert.deepEqual(familiar.writes, { created: 3, deleted: 3 });
 });
+test("Повторяемая Skilled создаёт независимые копии и сохраняет выборы при resync", async () => {
+  const { owner, familiar } = setup();
+  await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled"]);
+  const items = [...familiar.items];
+  assert.equal(items.length, 2);
+  assert.notEqual(items[0].id, items[1].id);
+  assert.ok(items.every((item) => item.system.slug === "skilled"));
+  items[0].system.rules[0].selection = "arcana";
+  items[0].source.flags.sf2e = {
+    rulesSelections: { skill: "arcana" },
+  };
+  await items[0].setFlag(ID, "familiarManaged", {
+    controllerActorId: owner.id,
+    fingerprint: familiarFingerprint(items[0]),
+  });
+  assert.deepEqual(
+    await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled"]),
+    { created: 0, removed: 0, protected: 0, upgraded: 0 },
+  );
+  assert.equal(items[0].system.rules[0].selection, "arcana");
+  await syncFamiliarAbilities(owner, familiar, ["skilled"]);
+  assert.equal(familiar.items.size, 1);
+  assert.ok(familiar.items.has(items[0].id));
+});
+
+test("Уменьшение repeatable count не обновляет уже удалённые surplus copies", async () => {
+  const { owner, familiar } = setup();
+  owner.system.attributes.familiarAbilities.value = 3;
+  await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled", "skilled"]);
+  const [retained, ...surplus] = [...familiar.items];
+  for (const item of surplus) {
+    item.source.system.description.value = "Legacy managed description";
+    await item.setFlag(ID, "familiarManaged", {
+      controllerActorId: owner.id,
+      fingerprint: familiarFingerprint(item),
+    });
+    item.update = async () => {
+      throw new Error("deleted item updated");
+    };
+  }
+  const result = await syncFamiliarAbilities(owner, familiar, ["skilled"]);
+  assert.deepEqual(result, {
+    created: 0,
+    removed: 2,
+    protected: 0,
+    upgraded: 0,
+  });
+  assert.deepEqual([...familiar.items.keys()], [retained.id]);
+});
+
+test("Familiar sync enforces the operational budget before creating an Item batch", async () => {
+  const { owner, familiar } = setup();
+  owner.system.attributes.familiarAbilities.value = 2000;
+  familiar.createEmbeddedDocuments = async () => {
+    throw new Error("oversized batch created");
+  };
+  await rejectsKey(
+    syncFamiliarAbilities(owner, familiar, Array(1001).fill("skilled")),
+    "FamiliarWorkLimit",
+  );
+  assert.equal(familiar.writes.created, 0);
+});
+
+test("Врождённая повторяемая способность учитывается отдельно от управляемых копий", async () => {
+  const { owner, familiar } = setup();
+  owner.system.attributes.familiarAbilities.value = 3;
+  await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled"]);
+  const [innate, managed] = [...familiar.items];
+  await setInnateFamiliarItems(familiar, [innate.id]);
+  assert.deepEqual(
+    await syncFamiliarAbilities(owner, familiar, [
+      "skilled",
+      "skilled",
+      "skilled",
+    ]),
+    { created: 1, removed: 0, protected: 1, upgraded: 0 },
+  );
+  assert.equal(familiar.items.size, 3);
+  assert.ok(familiar.items.has(innate.id));
+  assert.ok(familiar.items.has(managed.id));
+  await syncFamiliarAbilities(owner, familiar, ["skilled", "skilled"]);
+  assert.equal(familiar.items.size, 2);
+  assert.ok(familiar.items.has(innate.id));
+  assert.ok(familiar.items.has(managed.id));
+});
+
 test("Две параллельные записи последовательно меняют набор без дубликатов", async () => {
   const { owner, familiar } = setup();
   await Promise.all([
@@ -372,6 +494,19 @@ test("Tough/Construct и другие prerequisites проверяются до 
     "FamiliarPrerequisites",
   );
 });
+test("Снижение уровня не удаляет уже выбранные Kinspeech и Speech", async () => {
+  const { owner, familiar } = setup();
+  await syncFamiliarAbilities(owner, familiar, ["speech", "kinspeech"]);
+  const ids = [...familiar.items.keys()];
+  owner.level = 5;
+  await rejectsKey(
+    syncFamiliarAbilities(owner, familiar, ["speech", "kinspeech"]),
+    "FamiliarPrerequisites",
+  );
+  assert.deepEqual([...familiar.items.keys()], ids);
+  assert.equal(familiar.writes.deleted, 0);
+});
+
 test("Врождённая способность остаётся и занимает место ежедневного набора", async () => {
   const { owner, familiar } = setup();
   await syncFamiliarAbilities(owner, familiar, ["flier"]);
@@ -394,6 +529,7 @@ test("Изменённые и вручную добавленные Items не �
   assert.ok(familiar.items.has(edited.id));
   const source = buildFamiliarSource(
     catalog.entries.find((e) => e.id === "tough"),
+    "pf2e",
   );
   await familiar.createEmbeddedDocuments("Item", [source]);
   await syncFamiliarAbilities(owner, familiar, ["flier", "tough"]);
@@ -576,7 +712,7 @@ test("Частичное создание не удаляет одновреме
   familiar.createEmbeddedDocuments = async (type, sources) => {
     const items = await create(type, sources.slice(0, 1));
     [manual] = await create(type, [
-      buildFamiliarSource(catalog.entries.find((entry) => entry.id === "tough")),
+      buildFamiliarSource(catalog.entries.find((entry) => entry.id === "tough"), "pf2e"),
     ]);
     return items;
   };
@@ -632,7 +768,7 @@ test("RU создаёт переведённый Item без Babele, сохра�
   assert.match(item.system.description.value, /Скорость полёта 25 футов/);
   assert.equal(item.system.slug, "flier");
   assert.equal(item.flags[ID].catalogId, "flier");
-  assert.match(item.flags.core.sourceId, /\.familiar-abilities\.Item\.201b139aa03b9d91$/);
+  assert.match(item.flags.core.sourceId, /\.pf2e-familiar-abilities\.Item\.201b139aa03b9d91$/);
   item.source.name = "Player edited name";
   await syncFamiliarAbilities(owner, familiar, ["flier"]);
   assert.equal(item.source.name, "Player edited name");
@@ -673,7 +809,7 @@ test("Pet-профиль принимает только две Pet-способ
   await assert.rejects(
     savePetProfile(owner, {
       enabled: true,
-      abilities: ["flier", "accompanist"],
+      abilities: ["flier", "lifelink"],
     }),
   );
   assert.deepEqual(owner.getFlag(ID, "petProfile").abilities, [
@@ -692,4 +828,46 @@ test("Pet-профиль принимает только две Pet-способ
     abilities: ["flier", "darkvision"],
   });
   assert.equal(owner.getFlag(ID, "petProfile").enabled, false);
+});
+
+test("Pet-профиль принимает GM-добавленную familiar-способность, но не master-способность", async () => {
+  const { owner, familiar } = setup();
+  familiar.system.master.id = null;
+  globalThis.game.user = { isGM: true };
+  await savePetProfile(owner, {
+    enabled: true,
+    name: "Pet",
+    abilities: ["flier", "accompanist"],
+  });
+  assert.deepEqual(owner.getFlag(ID, "petProfile").abilities, [
+    "flier",
+    "accompanist",
+  ]);
+  await assert.rejects(
+    savePetProfile(owner, {
+      enabled: true,
+      abilities: ["flier", "lifelink"],
+    }),
+  );
+});
+
+test("Игрок не может самостоятельно добавить familiar-способность Pet через API", async () => {
+  const { owner, familiar } = setup();
+  familiar.system.master.id = null;
+  globalThis.game.user = { isGM: false };
+  await assert.rejects(
+    savePetProfile(owner, {
+      enabled: true,
+      abilities: ["flier", "accompanist"],
+    }),
+    /PetSelectionInvalid/,
+  );
+  await savePetProfile(owner, {
+    enabled: true,
+    abilities: ["flier", "darkvision"],
+  });
+  assert.deepEqual(owner.getFlag(ID, "petProfile").abilities, [
+    "flier",
+    "darkvision",
+  ]);
 });

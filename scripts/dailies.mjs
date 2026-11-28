@@ -2,7 +2,7 @@
 // через публичный registerCustomDailies. Формат проверен по Dailies 4.23.1.
 import { t } from "./i18n.mjs";
 import { displayField } from "./content-localization.mjs";
-import { ownPackName } from "./system-context.mjs";
+import { ownPackName, systemId } from "./system-context.mjs";
 import { MODULE_ID, escapeHTML as esc } from "./item-sources.mjs";
 import {
   assertFamiliarAccess,
@@ -12,6 +12,7 @@ import {
   familiarCanRemove,
   familiarFingerprint,
   familiarCatalog,
+  MAX_FAMILIAR_ABILITY_COPIES,
   syncFamiliarAbilities,
 } from "./familiars.mjs";
 
@@ -67,16 +68,17 @@ export function dailiesState(owner, familiar) {
     linked(owner, familiar),
   );
   const registeredHere = available && registered.has(api);
+  const native = systemId() === "sf2e";
   const conflict = Boolean(
-    enabled && registeredHere && !builtInDisabled(owner, api),
+    !native && enabled && registeredHere && !builtInDisabled(owner, api),
   );
   return {
     active,
     available: Boolean(registeredHere),
     enabled,
     conflict,
-    delegated: enabled && registeredHere,
-    using: enabled && registeredHere && !conflict,
+    delegated: !native && enabled && registeredHere,
+    using: !native && enabled && registeredHere && !conflict,
     temporary: Boolean(familiar && temporaryItems(familiar)),
   };
 }
@@ -132,9 +134,9 @@ export function createFamiliarDaily() {
       const protectedSlugs = new Set(
         protectedItems.map((item) => item.system?.slug),
       );
-      const remaining =
+      const allowanceRemaining =
         familiarAllowance(owner, familiar) - protectedItems.length;
-      if (remaining < 0)
+      if (allowanceRemaining < 0)
         return [
           {
             type: "alert",
@@ -143,12 +145,20 @@ export function createFamiliarDaily() {
             resolve: () => false,
           },
         ];
+      const remaining = Math.min(
+        allowanceRemaining,
+        Math.max(0, MAX_FAMILIAR_ABILITY_COPIES - protectedItems.length),
+      );
       const catalog = await familiarCatalog();
       const options = [
         { value: "", label: "—", skipUnique: true },
         ...catalog
-          .filter((entry) => !protectedSlugs.has(entry.id))
-          .map((entry) => ({ value: entry.id, label: displayField(entry, "name") })),
+          .filter((entry) => !protectedSlugs.has(entry.id) || entry.repeatable)
+          .map((entry) => ({
+            value: entry.id,
+            label: displayField(entry, "name"),
+            skipUnique: entry.repeatable,
+          })),
       ];
       const note =
         protectedItems.map((item) => item.name).join(", ") || t("NoEntries");
@@ -181,7 +191,10 @@ export function createFamiliarDaily() {
       const protectedItems = familiarAbilityItems(familiar).filter(
         (item) => !familiarCanRemove(item, owner, familiar),
       );
-      const count = familiarAllowance(owner, familiar) - protectedItems.length;
+      const count = Math.min(
+        familiarAllowance(owner, familiar) - protectedItems.length,
+        Math.max(0, MAX_FAMILIAR_ABILITY_COPIES - protectedItems.length),
+      );
       const selected = [];
       for (const [key, value] of Object.entries(rows ?? {})) {
         if (key === "protected") continue;
@@ -190,17 +203,24 @@ export function createFamiliarDaily() {
           throw new Error(t("FamiliarSelectionInvalid"));
         if (value) selected.push(value);
       }
-      if (new Set(selected).size !== selected.length)
-        throw new Error(t("FamiliarSelectionInvalid"));
       const catalog = await familiarCatalog();
-      if (
-        selected.some(
-          (id) =>
-            !catalog.some((entry) => entry.id === id) ||
-            protectedItems.some((item) => item.system?.slug === id),
+      for (const item of protectedItems) {
+        const entry = catalog.find((candidate) => candidate.id === item.system?.slug);
+        if (entry?.repeatable) selected.push(entry.id);
+      }
+      const seen = new Set();
+      for (const id of selected) {
+        const entry = catalog.find((candidate) => candidate.id === id);
+        if (
+          !entry ||
+          (!entry.repeatable && seen.has(id)) ||
+          protectedItems.some(
+            (item) => item.system?.slug === id && !entry.repeatable,
+          )
         )
-      )
-        throw new Error(t("FamiliarSelectionInvalid"));
+          throw new Error(t("FamiliarSelectionInvalid"));
+        seen.add(id);
+      }
       // Сохраняем прежнюю защиту и очередь, а не создаём второй движок Items.
       await syncFamiliarAbilities(owner, familiar, selected);
       messages.addGroup(KEY, t("DailiesTitle"));
@@ -257,6 +277,8 @@ export function connectDailies(owner, familiar, enabled) {
     .catch(() => {})
     .then(async () => {
       requireAccess(owner, familiar);
+      if (enabled && systemId() === "sf2e")
+        throw new Error(t("DailiesNotConnected"));
       const saved = owner.getFlag(MODULE_ID, "dailiesFamiliar");
       if (enabled) {
         if (

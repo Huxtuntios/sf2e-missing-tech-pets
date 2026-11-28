@@ -108,7 +108,7 @@ function setup() {
   const owner = new MockActor("owner"),
     familiar = new MockActor("familiar", "familiar", owner.id);
   globalThis.game = {
-    system: { id: "sf2e" },
+    system: { id: "pf2e" },
     modules: new Map([["pf2e-animal-companions", { active: true }]]),
     actors: new Collection([
       [owner.id, owner],
@@ -322,6 +322,62 @@ test("Строки Dailies учитывают защищённые предме�
   assert.equal(rows[1].empty, true);
   assert.equal(rows[1].save, true);
 });
+test("Dailies разрешает повторяемую Skilled, но сохраняет unique для обычных способностей", async () => {
+  const { owner, familiar, daily } = await connected();
+  const custom = daily.prepare(owner),
+    rows = await daily.rows(owner, {}, custom);
+  const selects = rows.filter((row) => row.type === "select");
+  assert.equal(selects.length, 2);
+  for (const row of selects) {
+    assert.equal(
+      row.options.find((option) => option.value === "skilled").skipUnique,
+      true,
+    );
+    assert.equal(
+      row.options.find((option) => option.value === "flier").skipUnique,
+      false,
+    );
+  }
+  await daily.process(
+    options(owner, { ability1: "skilled", ability2: "skilled" }, custom),
+  );
+  assert.equal(familiar.items.size, 2);
+  assert.ok(
+    [...familiar.items].every((item) => item.system.slug === "skilled"),
+  );
+});
+
+test("Dailies предлагает дополнительную копию protected repeatable Skilled", async () => {
+  const { owner, familiar, daily } = await connected();
+  manual(familiar, "skilled");
+  const rows = await daily.rows(owner, {}, daily.prepare(owner));
+  const selects = rows.filter((row) => row.type === "select");
+  assert.equal(selects.length, 1);
+  assert.ok(selects[0].options.some((option) => option.value === "skilled"));
+});
+
+test("Dailies включает protected repeatable count в запрошенные totals", async () => {
+  const { owner, familiar, daily } = await connected();
+  const protectedSkilled = manual(familiar, "skilled");
+  const custom = daily.prepare(owner);
+  await daily.process(options(owner, { ability1: "skilled" }, custom));
+  assert.equal(familiar.items.size, 2);
+  assert.ok(familiar.items.has(protectedSkilled.id));
+  assert.equal(familiar.writes.created, 1);
+  assert.ok(
+    [...familiar.items].some(
+      (item) => item.id !== protectedSkilled.id && item.system.slug === "skilled",
+    ),
+  );
+});
+
+test("Dailies rows respect the operational budget independently of gameplay allowance", async () => {
+  const { owner, familiar, daily } = await connected();
+  await familiar.setFlag(ID, "familiarAllowance", 2000);
+  const rows = await daily.rows(owner, {}, daily.prepare(owner));
+  assert.equal(rows.filter((row) => row.type === "select").length, 1000);
+});
+
 test("Защищённые предметы сверх лимита дают блокирующее предупреждение без удаления", async () => {
   const { owner, familiar, daily } = await connected();
   manual(familiar, "flier");
@@ -350,7 +406,7 @@ test("Подготовка использует старую безопасну�
   assert.equal(created.flags[D], undefined);
   assert.match(
     opts.messages.entries[0][1].uuid,
-    /Compendium.sf2e-missing-tech-pets.familiar-abilities.Item./,
+    /Compendium.sf2e-missing-tech-pets.pf2e-familiar-abilities.Item./,
   );
   await daily.process(
     options(owner, { ability1: "darkvision" }, daily.prepare(owner)),

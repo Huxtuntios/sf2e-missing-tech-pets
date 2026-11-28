@@ -146,6 +146,7 @@ async function harness({
   system = "sf2e",
   language = "en",
   nativeLocalization = true,
+  captureSheetServices = false,
 } = {}) {
   const once = new Map(),
     hooks = new Map(),
@@ -191,6 +192,7 @@ async function harness({
   const settingsConfigs = new Map();
   const settingsMenus = new Map();
   const dialogs = [];
+  const dialogInstances = [];
   const game = {
     system: { id: system },
     user: { id: "user", isGM: true },
@@ -225,6 +227,7 @@ async function harness({
     constructor(config) {
       this.config = config;
       dialogs.push(config);
+      dialogInstances.push(this);
     }
     render() {
       return this;
@@ -287,9 +290,15 @@ async function harness({
   async function load(filename) {
     if (modules.has(filename)) return modules.get(filename);
     let code = await readFile(filename, "utf8");
-    if (path.basename(filename) === "main.mjs")
+    if (path.basename(filename) === "main.mjs") {
+      if (captureSheetServices)
+        code = code.replace(
+          "registerSheetIntegration({",
+          "(globalThis.registeredSheetServices = {",
+        );
       code +=
         "\nglobalThis.subject={isCompatibleItemPack,missingCompanionPacks,handleCompanionBuildItem,syncAutomation,generatedItemsForController,cleanupPreviousCompanion,findSourceItem,itemFingerprint,canReplaceManagedItem,validLink,getRobotData,openCompanionSources,openCuratedCatalog};";
+    }
     const module = new SourceTextModule(code, {
       context,
       identifier: filename,
@@ -314,7 +323,9 @@ async function harness({
     settingsConfigs,
     settingsMenus,
     dialogs,
+    dialogInstances,
     subject: context.subject,
+    sheetServices: context.registeredSheetServices,
     api: game.modules.get(ID).api,
   };
 }
@@ -418,6 +429,30 @@ test("Повторная и параллельная синхронизация 
   );
   assert.deepEqual(robot.writes, writes);
 });
+test("Автовыданный GrantItem не делает skipped отрицательным", async () => {
+  const h = await harness(),
+    { owner, robot } = await pair(h);
+  const create = robot.createEmbeddedDocuments.bind(robot);
+  robot.createEmbeddedDocuments = async (type, sources) => {
+    const created = await create(type, sources);
+    const granted = new Item(
+      {
+        _id: "granted-class",
+        name: "Animal Companion",
+        type: "class",
+        system: { slug: "animal-companion" },
+      },
+      robot,
+    );
+    robot.items.set(granted.id, granted);
+    return [...created, granted];
+  };
+  const result = await h.api.syncAutomation(owner);
+  assert.equal(result.applied, 2);
+  assert.equal(result.skipped, 0);
+  assert.equal(owner.getFlag(ID, "lastAutomationSync").skipped, 0);
+});
+
 test("Смена шасси обновляет ancestry на месте, меняет только связанные действия", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, { gradeLimit: "advanced" });
@@ -596,6 +631,45 @@ test("Ручные записи не превращаются в механик�
   assert.equal(robot.items.size, 2);
   assert.equal(h.api.getRobotData(owner).modifications.length, 2);
 });
+test("Четвёртая коммерческая кастомизация сохраняется и применяется с предупреждением", async () => {
+  const h = await harness();
+  const { owner, robot } = await pair(h, {
+    baseSlots: 0,
+    modifications: [
+      { id: "one", catalogId: "climber", name: "Climber", grade: "commercial", cost: 1 },
+      { id: "two", catalogId: "flier", name: "Flier", grade: "commercial", cost: 1 },
+      { id: "three", catalogId: "aquatic-adaptation", name: "Aquatic Adaptation", grade: "commercial", cost: 1 },
+      { id: "four", catalogId: "speakers", name: "Speakers", grade: "commercial", cost: 1 },
+    ],
+  });
+  await owner.createEmbeddedDocuments("Item", [
+    {
+      name: "Drone",
+      type: "feat",
+      system: { slug: "drone", traits: { value: [], otherTags: ["mechanic-exocortex"] } },
+      flags: { core: { sourceId: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY" } },
+    },
+    {
+      name: "Commercial Customization",
+      type: "feat",
+      system: { slug: "commercial-customization", traits: { value: ["mechanic"] } },
+      flags: { core: { sourceId: "Compendium.sf2e.feats.Item.M4zxIqUevFPOepd2" } },
+    },
+  ]);
+  const result = await h.api.syncAutomation(owner);
+  assert.equal(h.api.getModificationSlots(owner).commercialSlots, 2);
+  assert.equal(h.api.getModificationSlots(owner).gradedSlots.commercial, 1);
+  assert.equal(result.skipped, 0);
+  assert.ok([...robot.items].some((item) => item.system.slug === "speakers"));
+  assert.equal(robot.items.filter((item) => item.type === "feat").length, 4);
+  assert.equal(h.api.getRobotData(owner).modifications.length, 4);
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
+  );
+});
+
 test("Нативный drag-and-drop распознаёт sourceId, повтор не дублирует Items", async () => {
   const h = await harness();
   const robot = new Actor("robot");
@@ -903,7 +977,7 @@ test("Способности фамильяра импортируются на 
 });
 
 test("Старые familiar-записи не применяются к роботу повторно; прежний Item сохраняется", async () => {
-  const h = await harness(),
+  const h = await harness({ system: "pf2e" }),
     { owner, robot } = await pair(h, {
       familiarAbilities: [
         { id: "old", catalogId: "tough", name: "Tough", category: "pet" },
@@ -931,13 +1005,13 @@ test("Старые familiar-записи не применяются к робо
   });
   const available = JSON.parse(
     await readFile(
-      path.join(root, "packs/src/familiar-abilities/tough.json"),
+      path.join(root, "packs/src/pf2e-familiar-abilities/tough.json"),
       "utf8",
     ),
   );
   h.packs.set(
-    ID + ".familiar-abilities",
-    pack(ID + ".familiar-abilities", [available]),
+    ID + ".pf2e-familiar-abilities",
+    pack(ID + ".pf2e-familiar-abilities", [available]),
   );
   const result = await h.api.syncAutomation(owner);
   assert.ok(robot.items.has(old.id));
@@ -961,6 +1035,19 @@ test("RU: заголовки листов и оба менеджера пока�
   assert.equal(h.dialogs.at(-1).window.title, "Фамильяры");
   assert.doesNotMatch(h.dialogs.at(-1).content, /SFMTP\.[A-Za-z]/);
   assert.match(h.dialogs.at(-1).content, /Создать/);
+  assert.doesNotMatch(h.dialogs.at(-1).content, /name="familiar-selection"/);
+  const pf2e = await harness({ system: "pf2e", language: "ru" });
+  const pf2eOwner = new Actor("owner");
+  pf2e.game.actors.set(pf2eOwner.id, pf2eOwner);
+  await pf2e.api.openFamiliar(pf2eOwner);
+  assert.match(
+    pf2e.dialogs.at(-1).content,
+    /<input type="number" name="familiar-selection"[^>]*data-sfmtp-id="skilled"/,
+  );
+  assert.match(
+    pf2e.dialogs.at(-1).content,
+    /<input type="checkbox" name="familiar-selection" value="flier"/,
+  );
   assert.equal(
     h.game.i18n.localize("SFMTP.ManualActionHint"),
     h.game.i18n.translations.SFMTP.ManualActionHint,
@@ -1033,7 +1120,7 @@ test("Экзокортекс: все варианты доступны чере�
     );
   }
 });
-test("Синхронизация дрона применяет +2 только к коммерческим кастомизациям", async () => {
+test("Синхронизация дрона учитывает +2 коммерческих слотов и сохраняет превышение без удаления Items", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {
       baseSlots: 1,
@@ -1087,14 +1174,15 @@ test("Синхронизация дрона применяет +2 только �
   assert.equal(summary.commercialSlots, 2);
   assert.equal(summary.generalTotal, 1);
   await h.api.syncAutomation(owner);
-  for (const slug of ["test-a", "test-b", "test-c"])
+  for (const slug of ["test-a", "test-b", "test-c", "test-d"])
     assert.ok(
       robot.items.find((i) => i.system.slug === slug),
       slug,
     );
-  assert.equal(
-    robot.items.find((i) => i.system.slug === "test-d"),
-    undefined,
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
   );
   const count = robot.items.size;
   await h.api.syncAutomation(owner);
@@ -1104,9 +1192,36 @@ test("Синхронизация дрона применяет +2 только �
     4,
     "Превышающая лимит запись сохранена",
   );
+  owner.items.delete(
+    owner.items.find((item) => item.type === "class").id,
+  );
+  owner.items.delete(
+    owner.items.find((item) => item.system.slug === "drone").id,
+  );
+  await h.api.syncAutomation(owner);
+  assert.equal(robot.items.size, count);
+  assert.equal(
+    h.api.getRobotData(owner).modifications.length,
+    4,
+    "Изменение feats не сбрасывает выбор",
+  );
 });
 
-test("Новое окно источников: EN/RU, 13 источников, Pet без familiar/master-способностей", async () => {
+test("Публичное сохранение принимает превышение слотов как предупреждение", async () => {
+  const h = await harness({ captureSheetServices: true });
+  const { owner, robot } = await pair(h, { baseSlots: 0 });
+  const modifications = [customizationChoice("aquatic-adaptation")];
+  await h.sheetServices.saveModifications(owner, robot, modifications);
+  assert.deepEqual(h.api.getRobotData(owner).modifications, modifications);
+  assert.ok(robot.items.find((item) => item.system.slug === "aquatic-adaptation"));
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(h.game.i18n.localize("SFMTP.NoSlots")),
+    ),
+  );
+});
+
+test("Окно источников: EN/RU, 13 источников, GM видит familiar-способности Pet, игрок нет", async () => {
   for (const language of ["en", "ru"]) {
     const h = await harness({ language });
     const owner = new Actor("source-owner");
@@ -1117,9 +1232,13 @@ test("Новое окно источников: EN/RU, 13 источников, 
     assert.doesNotMatch(config.content, /SFMTP\.[A-Za-z]/);
     assert.equal((config.content.match(/<tr>/g) ?? []).length, 14);
     assert.match(config.content, /name="pet-ability" value="flier"/);
-    assert.doesNotMatch(
+    assert.match(
       config.content,
       /name="pet-ability" value="accompanist"/,
+    );
+    assert.doesNotMatch(
+      config.content,
+      /name="pet-ability" value="lifelink"/,
     );
     assert.match(config.content, /data-pet-source=/);
     assert.doesNotMatch(config.content, /<a\s+href=/);
@@ -1133,8 +1252,47 @@ test("Новое окно источников: EN/RU, 13 источников, 
     assert.ok(handlers.has("[data-source-open]"));
     assert.ok(handlers.has("[data-source-save]"));
     assert.ok(handlers.has("[data-pet-save]"));
+    h.game.user.isGM = false;
+    await h.subject.openCompanionSources(owner);
+    assert.doesNotMatch(
+      h.dialogs.at(-1).content,
+      /name="pet-ability" value="accompanist"/,
+    );
   }
 });
+test("Archetype Mechanic с выбранным Drone получает три суммарных commercial-слота", async () => {
+  const h = await harness();
+  const { owner } = await pair(h, { baseSlots: 1 });
+  await owner.createEmbeddedDocuments("Item", [
+    { name: "Mechanic Dedication", type: "feat", system: { slug: "mechanic-dedication" } },
+    {
+      name: "Exocortex",
+      type: "feat",
+      system: {
+        slug: "exocortex",
+        rules: [
+          {
+            key: "ChoiceSet",
+            flag: "exocortex",
+            selection: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY",
+          },
+        ],
+      },
+      flags: {
+        core: { sourceId: "Compendium.sf2e.class-features.Item.23Km290iJ9SNG7w1" },
+        sf2e: {
+          rulesSelections: {
+            exocortex: "Compendium.sf2e.class-features.Item.UCilslXlrd7ihsgY",
+          },
+        },
+      },
+    },
+  ]);
+  const summary = h.api.getModificationSlots(owner);
+  assert.equal(summary.commercialSlots, 2);
+  assert.equal(summary.total, 3);
+});
+
 test("Сводка linked-дрона добавляет целевые слоты и не меняет прежние профили", async () => {
   const h = await harness(),
     { owner } = await pair(h, { baseSlots: 0 });
@@ -1164,6 +1322,65 @@ test("Сводка linked-дрона добавляет целевые слот�
   await owner.setFlag(ID, "sourceCounts", { "tactical-customization": 3 });
   assert.equal(h.api.getModificationSlots(owner).total, 7);
 });
+
+test("Ручной override Tactical Drone заменяет автоматические graded-слоты", async () => {
+  const h = await harness(),
+    { owner } = await pair(h, { baseSlots: 1 });
+  const fixture = JSON.parse(
+    await readFile(
+      path.join(root, "tests/fixtures/native-companion-sources.json"),
+      "utf8",
+    ),
+  );
+  const sources = fixture.items
+    .filter((row) => ["drone", "tactical-drone"].includes(row.item.system.slug))
+    .map((row) => ({
+      ...row.item,
+      flags: { ...row.item.flags, core: { sourceId: row.uuid } },
+    }));
+  sources.find((item) => item.system.slug === "tactical-drone").flags[ID] = {
+    modificationSlots: 4,
+  };
+  await owner.createEmbeddedDocuments("Item", sources);
+  const summary = h.api.getModificationSlots(owner);
+  assert.equal(summary.bonus, 4);
+  assert.equal(summary.commercialSlots, 2);
+  assert.equal(summary.gradedSlots.tactical, 0);
+  assert.equal(summary.sourceGrade, "tactical");
+  assert.equal(summary.total, 7);
+});
+
+for (const flaggedFirst of [false, true]) {
+  test(`Ручной override дрона не зависит от порядка дубликата (${flaggedFirst ? "flagged first" : "unflagged first"})`, async () => {
+    const h = await harness(),
+      { owner } = await pair(h, { baseSlots: 1 });
+    const fixture = JSON.parse(
+      await readFile(
+        path.join(root, "tests/fixtures/native-companion-sources.json"),
+        "utf8",
+      ),
+    );
+    const nativeSource = (slug) => {
+      const row = fixture.items.find((entry) => entry.item.system.slug === slug);
+      return {
+        ...row.item,
+        flags: { ...row.item.flags, core: { sourceId: row.uuid } },
+      };
+    };
+    const plain = { ...nativeSource("tactical-drone"), _id: "tactical-plain" };
+    const flagged = { ...nativeSource("tactical-drone"), _id: "tactical-flagged" };
+    flagged.flags[ID] = { modificationSlots: 4 };
+    const duplicates = flaggedFirst ? [flagged, plain] : [plain, flagged];
+    await owner.createEmbeddedDocuments("Item", [
+      nativeSource("drone"),
+      ...duplicates,
+    ]);
+    const summary = h.api.getModificationSlots(owner);
+    assert.equal(summary.bonus, 4);
+    assert.equal(summary.gradedSlots.tactical, 0);
+    assert.equal(summary.total, 7);
+  });
+}
 
 // Регрессии собственных источников кастомизаций, без запуска движка RE.
 const customizationChoice = (catalogId, id = catalogId) => ({
@@ -1437,6 +1654,23 @@ test("SF2e/PF2e: selection-only смена размера со stored flag null 
     assert.equal(robot.items.has(chassis.id), false);
   }
 });
+test("Первоначальный ChoiceSet с точным fingerprint записывается в профиль", async () => {
+  const h = await harness(),
+    { owner, robot } = await pair(h, { chassisCatalogId: "tank-chassis" });
+  await h.api.syncAutomation(owner);
+  const chassis = robot.items.find((item) => item.type === "ancestry");
+  const rule = chassis.system.rules.find((item) => item.flag === "chassisSize");
+  rule.selection = "lg";
+  chassis.source.system.size = "lg";
+  chassis.source.flags.sf2e.rulesSelections.chassisSize = "lg";
+  chassis.getFlag(ID, "automationSource").fingerprint = h.subject.itemFingerprint(
+    chassis.toObject(),
+  );
+  await h.api.syncAutomation(owner);
+  assert.equal(h.api.getRobotData(owner).chassisSizes["tank-chassis"], "lg");
+  assert.equal(chassis.flags.sf2e.rulesSelections.chassisSize, "lg");
+});
+
 test("Размер, выбранный ChoiceSet на шасси, записывается в профиль и не откатывается", async () => {
   const h = await harness(),
     { owner, robot } = await pair(h, {
@@ -1580,7 +1814,7 @@ test("Отмена preCreate без исключения сохраняет пр
   assert.equal(result.skipped, 1);
   assert.equal(old.type, "action");
 });
-test("SF2e/PF2e: прямой API не применяет кастомизацию без предпосылки и сохраняет старую", async () => {
+test("SF2e/PF2e: requiresAny предупреждает, но не блокирует Item и не удаляет прежний выбор", async () => {
   for (const system of ["sf2e", "pf2e"]) {
     const h = await harness({ system });
     const { owner, robot } = await pair(h, { baseSlots: 6, gradeLimit: "superior" });
@@ -1588,14 +1822,15 @@ test("SF2e/PF2e: прямой API не применяет кастомизаци
     const data = h.api.getRobotData(owner);
     data.modifications = [customizationChoice("linguistic-upload"), customizationChoice("glow-up")];
     await h.api.setRobotData(owner, data);
-    const rejected = await h.api.syncAutomation(owner);
-    assert.equal(rejected.skipped, 2);
-    assert.equal(robot.items.filter(i => ["linguistic-upload", "glow-up"].includes(i.system.slug)).length, 0);
-    data.modifications.push(customizationChoice("artificial-personality"));
-    await h.api.setRobotData(owner, data);
-    await h.api.syncAutomation(owner);
+    const result = await h.api.syncAutomation(owner);
+    assert.equal(result.skipped, 0);
+    assert.equal(robot.items.filter(i => ["linguistic-upload", "glow-up"].includes(i.system.slug)).length, 2);
+    assert.ok(
+      h.notifications.some((notification) =>
+        notification.msg.includes(h.game.i18n.localize("SFMTP.CustomizationRequires")),
+      ),
+    );
     const previous = robot.items.find(i => i.system.slug === "linguistic-upload");
-    assert.ok(previous);
     data.modifications = data.modifications.filter(i => i.catalogId !== "artificial-personality");
     await h.api.setRobotData(owner, data);
     await h.api.syncAutomation(owner);
@@ -1641,4 +1876,49 @@ test("Каталог инструментов содержит раскрыва�
   assert.match(content, /class="sfmtp-row-body"[^>]*hidden/);
   for (const entry of entries)
     assert.ok(content.includes(entry.description), entry.id);
+});
+
+test("Повтор нерекомендуемой кастомизации предупреждает, но сохраняет выбор GM", async () => {
+  const h = await harness();
+  const { owner } = await pair(h, { baseSlots: 2 });
+  await h.subject.openCuratedCatalog(owner, "robot-customizations");
+  const handlers = new Map();
+  const root = {
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  h.dialogInstances.at(-1).legacyConfiguration.render({
+    nodes: [root],
+    find: (selector) => ({
+      on: (_event, callback) => handlers.set(selector, callback),
+      val: () => "",
+    }),
+    on: (event, selector, callback) => {
+      if (typeof selector === "function") {
+        callback = selector;
+        selector = event;
+      }
+      handlers.set(selector, callback);
+    },
+  });
+  const select = handlers.get("[data-select-index]");
+  assert.equal(typeof select, "function", [...handlers.keys()].join(", "));
+  const event = {
+    currentTarget: { dataset: { selectIndex: "aquatic-adaptation" } },
+  };
+  await select(event);
+  await select(event);
+  assert.equal(
+    h.api.getRobotData(owner).modifications.filter(
+      (entry) => entry.catalogId === "aquatic-adaptation",
+    ).length,
+    2,
+  );
+  assert.ok(
+    h.notifications.some((notification) =>
+      notification.msg.includes(
+        h.game.i18n.localize("SFMTP.CustomizationAlreadySelected"),
+      ),
+    ),
+  );
 });

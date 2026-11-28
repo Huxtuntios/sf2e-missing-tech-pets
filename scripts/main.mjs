@@ -469,8 +469,7 @@ function featActorsFor(actor) {
 
 function grantedSlots(actor) {
   const rules = parseSlotRules();
-  let total = 0;
-  const seen = new Set();
+  const grants = new Map();
   for (const sourceActor of featActorsFor(actor)) {
     for (const item of sourceActor.items) {
       const slug = slugOf(item);
@@ -480,8 +479,6 @@ function grantedSlots(actor) {
         slug ||
         item.uuid ||
         item.id;
-      if (seen.has(identity)) continue;
-      seen.add(identity);
       // Общий slug customization не доказывает право на дополнительный слот.
       const configured =
         slug === "customization" ? 0 : Number(rules[slug] ?? 0);
@@ -492,10 +489,11 @@ function grantedSlots(actor) {
       );
       const raw = Number.isFinite(configured) ? configured : 0;
       const flag = Number.isFinite(fromFlag) ? fromFlag : 0;
-      total += Math.max(0, Math.floor(raw), Math.floor(flag));
+      const amount = Math.max(0, Math.floor(raw), Math.floor(flag));
+      grants.set(identity, Math.max(grants.get(identity) ?? 0, amount));
     }
   }
-  return total;
+  return [...grants.values()].reduce((total, amount) => total + amount, 0);
 }
 
 function robotSummary(actor) {
@@ -559,7 +557,7 @@ async function openHome(actor = activeActor()) {
     chassisEntry?.id === "imitator-chassis"
       ? `<button type="button" data-configure-imitation>${esc(t("ConfigureImitation"))}</button><p class="hint">${esc(summary.data.imitation?.sourceName ?? t("ImitationNotConfigured"))}</p>`
       : sizes.length > 1
-        ? `<label>${esc(t("ChooseSize"))} <select name="sfmtp-chassis-size">${sizes.map((size) => `<option value="${size}" ${(summary.data.chassisSizes?.[chassisEntry.id] ?? "med") === size ? "selected" : ""}>${esc(t(`Size.${size}`))}</option>`).join("")}</select></label>`
+        ? `<label for="sfmtp-chassis-size">${esc(t("ChooseSize"))} <select id="sfmtp-chassis-size" name="sfmtp-chassis-size">${sizes.map((size) => `<option value="${size}" ${(summary.data.chassisSizes?.[chassisEntry.id] ?? "med") === size ? "selected" : ""}>${esc(t(`Size.${size}`))}</option>`).join("")}</select></label>`
         : "";
   const actions = (linkedCompanion(actor)?.items ?? []).filter(
     (item) => item.type === "action" && item.flags?.[FLAG]?.moduleProvided,
@@ -568,53 +566,63 @@ async function openHome(actor = activeActor()) {
     const available = isCompatibleItemPack(game.packs.get(packId(p.key)));
     return `<button type="button" class="sfmtp-pack" data-pack="${esc(p.key)}" ${available ? "" : "disabled"}><i class="fas fa-folder-open"></i> ${esc(packLabel(p.key))}</button>`;
   }).join("");
+  const familiarTools =
+    systemId() === "sf2e"
+      ? `<button type="button" data-open-familiar>${esc(t("FamiliarTitle"))}</button>`
+      : `<button type="button" data-open-catalog="familiar-abilities">${esc(t("FamiliarCatalog"))}</button><button type="button" data-search-familiar>${esc(t("FamiliarSearch"))}</button>`;
   const content = `<div class="sfmtp-home">
-    <p>${esc(actor.name)} — ${esc(missingPacks.length ? t("CompendiaPacksMissing") : t("UsesCompendia"))}</p>
-    ${isMechanic(actor) ? `<button type="button" data-open-exocortex>${esc(t("ExoTitle"))}</button>` : ""}
-    <button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button>
-    <h3>${esc(t("Packs"))}</h3><div class="sfmtp-pack-grid">${packButtons}</div>
-    <hr><h3>${esc(t("RobotTools"))}</h3>
-    <div class="sfmtp-action-row"><button type="button" data-open-catalog="robot-customizations">${esc(t("RobotCatalog"))}</button><button type="button" data-open-catalog="robot-chassis">${esc(t("ChassisCatalog"))}</button><button type="button" data-open-catalog="familiar-abilities">${esc(t("FamiliarCatalog"))}</button><button type="button" data-search-familiar>${esc(t("FamiliarSearch"))}</button></div>
-    <p>${esc(t("CurrentChassis"))}: <strong>${esc(summary.data.chassis || "—")}</strong></p>${summary.data.chassisCatalogId ? `<p class="hint">${esc(t("ChassisStats"))}: ${esc(summary.data.chassisStats || chassisStatLineById(summary.data.chassisCatalogId))}</p>` : ""}
-    ${configuration}
-    <div class="sfmtp-action-row">${actions.map((item) => `<button type="button" data-action-chat="${esc(item.id)}">${esc(t("SendToChat"))}: ${esc(item.name)}</button>`).join("")}</div>
-    <div class="form-group"><label>${esc(t("OwnerActor"))}</label><select name="sfmtp-owner"><option value="">—</option>${game.actors.contents
-      .filter((a) => a.type === "character" && a.id !== actor.id)
-      .map(
-        (a) =>
-          `<option value="${esc(a.id)}" ${summary.data.ownerActorId === a.id ? "selected" : ""}>${esc(a.name)}</option>`,
-      )
-      .join("")}</select></div>
-    <div class="form-group"><label>${esc(t("CompanionActor"))}</label><select name="sfmtp-companion-actor"><option value="">—</option>${game.actors.contents
-      .filter((a) => a.type === "character")
-      .map(
-        (a) =>
-          `<option value="${esc(a.id)}" ${summary.data.companionActorId === a.id ? "selected" : ""}>${esc(a.name)}${a.id === actor.id ? ` (${esc(t("CurrentActor"))})` : ""}</option>`,
-      )
-      .join(
-        "",
-      )}</select><p class="hint">${esc(t("CompanionActorHint"))}</p></div>
-    <div class="sfmtp-action-row"><button type="button" data-sync-automation>${esc(t("ApplyAutomation"))}</button><span class="hint">${esc(t("AutomationHint"))}</span></div>
-    <p>${esc(t("BaseSlots"))}: <strong>${summary.data.baseSlots}</strong> · ${esc(t("ExtraSlots"))}: <strong>${summary.bonus}</strong> · ${esc(t("UsedSlots"))}: <strong>${summary.used}/${summary.total}</strong></p>
-    ${
-      summary.commercialSlots
-        ? `<p class="hint">${esc(t("ExoDroneSlots"))}</p><p>${esc(t("SourceGrade"))}: ${esc(t(`Grade.${summary.sourceGrade}`))} · ${Object.entries(
-            summary.gradedSlots,
-          )
-            .map(([grade, count]) => `${esc(t(`Grade.${grade}`))}: ${count}`)
-            .join(" · ")}</p><p class="hint">${esc(t("SourceGradeHint"))}</p>`
-        : ""
-    }
-    <div class="form-group"><label>${esc(t("BaseSlots"))}</label><input name="sfmtp-base-slots" type="number" min="0" value="${esc(summary.data.baseSlots)}"></div>
-    <div class="form-group"><label>${esc(t("GradeLimit"))}</label><select name="sfmtp-grade-limit">${["commercial", "tactical", "advanced", "superior"].map((g) => `<option value="${g}" ${summary.data.gradeLimit === g ? "selected" : ""}>${esc(t(`Grade.${g}`))}</option>`).join("")}</select></div>
-    <div class="sfmtp-mod-list">${summary.data.modifications.map((m, i) => `<div class="sfmtp-mod-row"><span>${esc(m.name)} <small>(${esc(m.grade ? t(`Grade.${m.grade}`) : t("ManualEntry"))}; ${esc(m.cost || 1)} ${esc(t("SlotsUnit"))})</small></span><button type="button" data-remove-mod="${i}">${esc(t("Remove"))}</button></div>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div>
-    <div class="form-group"><label>${esc(t("ModificationName"))}</label><input name="sfmtp-mod-name" type="text"></div>
-    <div class="form-group"><label>${esc(t("Source"))}</label><input name="sfmtp-mod-source" type="text"></div>
-    <button type="button" data-add-mod><i class="fas fa-plus"></i> ${esc(t("AddModification"))}</button>
-    <hr><h3>${esc(t("FamiliarAbilitiesChosen"))}</h3>
-    <div class="sfmtp-mod-list">${summary.data.familiarAbilities.map((a, i) => `<div class="sfmtp-mod-row"><span>${esc(a.name)} <small>(${esc(t(`Category.${a.category}`) || a.category)})</small></span><button type="button" data-remove-familiar="${i}">${esc(t("Remove"))}</button></div>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div>
-    <hr><p class="hint">${esc(t("SlotConfigHint"))}</p>
-    <p class="hint">${esc(t("ImportWarning"))}</p>
+    <section class="sfmtp-tool-section" data-sfmtp-section="primary">
+      <h3>${esc(t("PrimaryActions"))}</h3>
+      <p><strong>${esc(actor.name)}</strong></p>
+      ${missingPacks.length ? `<p class="hint">${esc(t("CompendiaPacksMissing"))}</p>` : ""}
+      <div class="sfmtp-action-row"><button type="button" data-sync-automation>${esc(t("ApplyAutomation"))}</button><button type="button" data-companion-sources>${esc(t("SourceTitle"))}</button>${familiarTools}${isMechanic(actor) ? `<button type="button" data-open-exocortex>${esc(t("ExoTitle"))}</button>` : ""}</div>
+      <p class="hint">${esc(t("AutomationHint"))}</p>
+    </section>
+    <section class="sfmtp-tool-section" data-sfmtp-section="configuration">
+      <h3>${esc(t("RobotTools"))}</h3>
+      <p>${esc(t("CurrentChassis"))}: <strong>${esc(summary.data.chassis || "—")}</strong></p>${summary.data.chassisCatalogId ? `<p class="hint">${esc(t("ChassisStats"))}: ${esc(summary.data.chassisStats || chassisStatLineById(summary.data.chassisCatalogId))}</p>` : ""}
+      ${configuration}
+      <div class="sfmtp-action-row"><button type="button" data-open-catalog="robot-customizations">${esc(t("RobotCatalog"))}</button><button type="button" data-open-catalog="robot-chassis">${esc(t("ChassisCatalog"))}</button></div>
+      <div class="sfmtp-action-row">${actions.map((item) => `<button type="button" data-action-chat="${esc(item.id)}">${esc(t("SendToChat"))}: ${esc(item.name)}</button>`).join("")}</div>
+      <div class="form-group"><label for="sfmtp-owner">${esc(t("OwnerActor"))}</label><select id="sfmtp-owner" name="sfmtp-owner"><option value="">—</option>${game.actors.contents
+        .filter((a) => a.type === "character" && a.id !== actor.id)
+        .map(
+          (a) =>
+            `<option value="${esc(a.id)}" ${summary.data.ownerActorId === a.id ? "selected" : ""}>${esc(a.name)}</option>`,
+        )
+        .join("")}</select></div>
+      <div class="form-group"><label for="sfmtp-companion-actor">${esc(t("CompanionActor"))}</label><select id="sfmtp-companion-actor" name="sfmtp-companion-actor"><option value="">—</option>${game.actors.contents
+        .filter((a) => a.type === "character")
+        .map(
+          (a) =>
+            `<option value="${esc(a.id)}" ${summary.data.companionActorId === a.id ? "selected" : ""}>${esc(a.name)}${a.id === actor.id ? ` (${esc(t("CurrentActor"))})` : ""}</option>`,
+        )
+        .join(
+          "",
+        )}</select><p class="hint">${esc(t("CompanionActorHint"))}</p></div>
+      <p>${esc(t("BaseSlots"))}: <strong>${summary.data.baseSlots}</strong> · ${esc(t("ExtraSlots"))}: <strong>${summary.bonus}</strong> · ${esc(t("UsedSlots"))}: <strong>${summary.used}/${summary.total}</strong></p>
+      ${
+        summary.commercialSlots
+          ? `<p class="hint">${esc(t("ExoDroneSlots"))}</p><p>${esc(t("SourceGrade"))}: ${esc(t(`Grade.${summary.sourceGrade}`))} · ${Object.entries(
+              summary.gradedSlots,
+            )
+              .map(([grade, count]) => `${esc(t(`Grade.${grade}`))}: ${count}`)
+              .join(" · ")}</p><p class="hint">${esc(t("SourceGradeHint"))}</p>`
+          : ""
+      }
+      <div class="form-group"><label for="sfmtp-base-slots">${esc(t("BaseSlots"))}</label><input id="sfmtp-base-slots" name="sfmtp-base-slots" type="number" min="0" value="${esc(summary.data.baseSlots)}"></div>
+      <div class="form-group"><label for="sfmtp-grade-limit">${esc(t("GradeLimit"))}</label><select id="sfmtp-grade-limit" name="sfmtp-grade-limit">${["commercial", "tactical", "advanced", "superior"].map((g) => `<option value="${g}" ${summary.data.gradeLimit === g ? "selected" : ""}>${esc(t(`Grade.${g}`))}</option>`).join("")}</select></div>
+      <div class="sfmtp-mod-list">${summary.data.modifications.map((m, i) => `<div class="sfmtp-mod-row"><span>${esc(m.name)} <small>(${esc(m.grade ? t(`Grade.${m.grade}`) : t("ManualEntry"))}; ${esc(m.cost || 1)} ${esc(t("SlotsUnit"))})</small></span><button type="button" data-remove-mod="${i}">${esc(t("Remove"))}</button></div>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div>
+      <div class="form-group"><label for="sfmtp-mod-name">${esc(t("ModificationName"))}</label><input id="sfmtp-mod-name" name="sfmtp-mod-name" type="text"></div>
+      <div class="form-group"><label for="sfmtp-mod-source">${esc(t("Source"))}</label><input id="sfmtp-mod-source" name="sfmtp-mod-source" type="text"></div>
+      <button type="button" data-add-mod><i class="fas fa-plus"></i> ${esc(t("AddModification"))}</button>
+    </section>
+    <section class="sfmtp-tool-section" data-sfmtp-section="reference">
+      <h3>${esc(t("ReferenceAdvanced"))}</h3>
+      <details class="sfmtp-disclosure"><summary>${esc(t("Packs"))}</summary><p class="hint">${esc(t("UsesCompendia"))}</p><div class="sfmtp-pack-grid">${packButtons}</div></details>
+      <details class="sfmtp-disclosure"><summary>${esc(t("FamiliarAbilitiesChosen"))}</summary><div class="sfmtp-mod-list">${summary.data.familiarAbilities.map((a, i) => `<div class="sfmtp-mod-row"><span>${esc(a.name)} <small>(${esc(t(`Category.${a.category}`) || a.category)})</small></span><button type="button" data-remove-familiar="${i}">${esc(t("Remove"))}</button></div>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div></details>
+      <details class="sfmtp-disclosure"><summary>${esc(t("SlotConfig"))}</summary><p class="hint">${esc(t("SlotConfigHint"))}</p><p class="hint">${esc(t("ImportWarning"))}</p></details>
+    </section>
   </div>`;
 
   new Dialog(
@@ -638,6 +646,9 @@ async function openHome(actor = activeActor()) {
         html
           .find("[data-search-familiar]")
           .on("click", () => searchFamiliarItems(actor, "familiar"));
+        html
+          .find("[data-open-familiar]")
+          .on("click", () => openFamiliarManager(actor));
         html
           .find("[data-configure-imitation]")
           .on("click", () => openImitationConfig(actor));
@@ -724,7 +735,7 @@ async function openHome(actor = activeActor()) {
               summary.gradedSlots,
             ).accepted.includes(candidate)
           )
-            return ui.notifications.warn(t("NoSlots"));
+            ui.notifications.warn(t("NoSlots"));
           current.modifications.push({
             id: foundry.utils.randomID(),
             name,
@@ -751,21 +762,7 @@ async function openHome(actor = activeActor()) {
         html.find("[data-remove-mod]").on("click", async (event) => {
           const index = Number(event.currentTarget.dataset.removeMod);
           const current = getRobotData(actor);
-          const before = current.modifications.slice();
           current.modifications.splice(index, 1);
-          const entries = (await loadCatalog("robot-customizations.json"))
-            .entries;
-          const old = new Set(
-            unmetCustomizationRequirements(before, entries).map(
-              (item) => item.id,
-            ),
-          );
-          const unmet = unmetCustomizationRequirements(
-            current.modifications,
-            entries,
-          ).filter((item) => !old.has(item.id));
-          if (unmet.length)
-            return ui.notifications.warn(requirementMessage(unmet, entries));
           await actor.setFlag(FLAG, "robot", current);
           await syncAutomation(actor);
           openHome(actor);
@@ -823,7 +820,7 @@ async function openImitationConfig(actor) {
   new Dialog(
     {
       title: t("ConfigureImitation"),
-      content: `<div><p>${esc(t("ImitationSourceHint"))}</p><input type="search" name="imitation-search" placeholder="${esc(t("Search"))}"><div class="sfmtp-entry-list">${draw("") || esc(t("NoEntries"))}</div></div>`,
+      content: `<div><p>${esc(t("ImitationSourceHint"))}</p><div class="sfmtp-search-row"><label for="sfmtp-imitation-search">${esc(t("Search"))}<input id="sfmtp-imitation-search" type="search" name="imitation-search" placeholder="${esc(t("Search"))}"></label></div><div class="sfmtp-entry-list">${draw("") || esc(t("NoEntries"))}</div></div>`,
       buttons: { close: { label: t("Close") } },
       render: (html) => {
         html
@@ -1019,7 +1016,7 @@ async function openCuratedCatalog(actor, catalogType, query = "") {
       .join("");
     return rows || `<p>${esc(t("NoEntries"))}</p>`;
   };
-  const content = `<div class="sfmtp-catalog">${config.type === "chassis" ? `<p>${esc(t("ChassisDragHint"))}</p><button type="button" data-open-chassis-pack>${esc(t("ChassisCatalog"))}</button>` : ""}<input type="search" name="sfmtp-catalog-query" placeholder="${esc(t("Search"))}" value="${esc(query)}"><div class="sfmtp-catalog-list">${draw(query)}</div><p class="hint">${esc(catalog.note ?? "")}</p></div>`;
+  const content = `<div class="sfmtp-catalog">${config.type === "chassis" ? `<p>${esc(t("ChassisDragHint"))}</p><button type="button" data-open-chassis-pack>${esc(t("ChassisCatalog"))}</button>` : ""}<div class="sfmtp-search-row"><label for="sfmtp-catalog-query">${esc(t("Search"))}<input id="sfmtp-catalog-query" type="search" name="sfmtp-catalog-query" placeholder="${esc(t("Search"))}" value="${esc(query)}"></label></div><div class="sfmtp-catalog-list">${draw(query)}</div>${catalog.note ? `<details class="sfmtp-disclosure"><summary>${esc(t("RulesReference"))}</summary><p class="hint">${esc(catalog.note)}</p></details>` : ""}</div>`;
   new Dialog(
     {
       title: config.title,
@@ -1070,21 +1067,12 @@ async function openCuratedCatalog(actor, catalogType, query = "") {
                 summary.gradedSlots,
               ).accepted.includes(candidate)
             )
-              return ui.notifications.warn(t("NoSlots"));
+              ui.notifications.warn(t("NoSlots"));
             if (
               !entry.repeatable &&
               data.modifications.some((mod) => mod.catalogId === entry.id)
-            ) {
-              return ui.notifications.warn(t("CustomizationAlreadySelected"));
-            }
-            const unmet = unmetCustomizationRequirements(
-              [...data.modifications, candidate],
-              catalog.entries,
-            ).filter((item) => item.id === entry.id);
-            if (unmet.length)
-              return ui.notifications.warn(
-                requirementMessage(unmet, catalog.entries),
-              );
+            )
+              ui.notifications.warn(t("CustomizationAlreadySelected"));
             data.modifications.push({
               id: foundry.utils.randomID(),
               name: entry.name,
@@ -1609,20 +1597,18 @@ async function syncAutomationNow(ownerActor) {
 
   await cleanupPreviousCompanion(ownerActor, companion.id);
   const slotSummary = robotSummary(ownerActor);
-  const allowedModifications = new Set(
-    customizationCapacity(
-      data.modifications,
-      slotSummary.generalTotal,
-      slotSummary.commercialSlots,
-      slotSummary.gradedSlots,
-    ).accepted,
+  const capacity = customizationCapacity(
+    data.modifications,
+    slotSummary.generalTotal,
+    slotSummary.commercialSlots,
+    slotSummary.gradedSlots,
   );
+  const overSlotCount = capacity.rejected.length;
   const customizationCatalog = (await loadCatalog("robot-customizations.json")).entries;
   const unmet = unmetCustomizationRequirements(
-    [...allowedModifications],
+    data.modifications,
     customizationCatalog,
   );
-  const unmetIds = new Set(unmet.map((entry) => entry.id));
   if (unmet.length)
     ui.notifications.warn(requirementMessage(unmet, customizationCatalog));
   const wanted = [];
@@ -1659,13 +1645,8 @@ async function syncAutomationNow(ownerActor) {
       }
     }
   }
-  let overSlotCount = 0;
   let manualCount = 0;
   for (const entry of data.modifications ?? []) {
-    if (!allowedModifications.has(entry)) {
-      overSlotCount++;
-      continue;
-    }
     // Ручная запись — учёт, а не доказательство наличия действующего Rule Element.
     if (entry.manual || !entry.catalogId) {
       manualCount++;
@@ -1691,7 +1672,7 @@ async function syncAutomationNow(ownerActor) {
   const resolvedSignatures = new Set();
   const unresolvedKinds = new Set();
   let applied = 0;
-  let skipped = overSlotCount + manualCount;
+  let skipped = manualCount;
   const toCreate = [];
   const toUpdate = [];
   const updatedIds = new Set();
@@ -1712,9 +1693,7 @@ async function syncAutomationNow(ownerActor) {
                 // Неразрешённый вид защищает уже существовавшие предметы от очистки.
                 null
               : selection.kind === "robot-customization"
-                ? unmetIds.has(selection.catalogId)
-                  ? null
-                  : await moduleCustomizationSource(selection)
+                ? await moduleCustomizationSource(selection)
                 : await findSourceItem(selection);
 
     if (!found) {
@@ -1791,7 +1770,7 @@ async function syncAutomationNow(ownerActor) {
         choiceData.chassisSizes ??= {};
         choiceData.chassisSizes[selection.catalogId] = nativeChoice;
         // Выбор на самом Item новее профиля: сохраняем его, иначе следующая синхронизация вернёт прежний.
-        if (nativeChanged && data.chassisSizes?.[selection.catalogId] !== nativeChoice)
+        if (data.chassisSizes?.[selection.catalogId] !== nativeChoice)
           await ownerActor.update({
             [`flags.${FLAG}.robot.chassisSizes.${selection.catalogId}`]:
               nativeChoice,
@@ -2020,6 +1999,9 @@ async function syncAutomationNow(ownerActor) {
       await companion.updateEmbeddedDocuments("Item", toUpdate),
     );
   if (toCreate.length) {
+    const requestedKeys = new Set(
+      toCreate.map((source) => source.flags?.[FLAG]?.[AUTOMATION_FLAG]?.key),
+    );
     const created = await companion.createEmbeddedDocuments("Item", toCreate);
     await stampManagedItems(created);
     for (const item of created) {
@@ -2031,7 +2013,10 @@ async function syncAutomationNow(ownerActor) {
     }
     // preCreate/ChoiceSet может отменить создание без исключения.
     // В этом случае старый Action не считаем заменённым и не удаляем.
-    const cancelled = toCreate.length - created.length;
+    const createdRequested = created.filter((item) =>
+      requestedKeys.has(item.getFlag?.(FLAG, AUTOMATION_FLAG)?.key),
+    ).length;
+    const cancelled = toCreate.length - createdRequested;
     skipped += cancelled;
     applied -= cancelled;
   }
@@ -2136,7 +2121,7 @@ async function openPackBrowser(collection, actor, query = "") {
         .join("") || `<p>${esc(t("NoEntries"))}</p>`
     );
   };
-  const content = `<div class="sfmtp-browser"><p><strong>${esc(packLabel(collection.split(".").pop()))}</strong></p><input type="search" name="sfmtp-search" placeholder="${esc(t("Search"))}" value="${esc(query)}"><div class="sfmtp-entry-list">${drawList(query)}</div><p class="hint">${esc(t("ImportWarning"))}</p></div>`;
+  const content = `<div class="sfmtp-browser"><p><strong>${esc(packLabel(collection.split(".").pop()))}</strong></p><div class="sfmtp-search-row"><label for="sfmtp-pack-search">${esc(t("Search"))}<input id="sfmtp-pack-search" type="search" name="sfmtp-search" placeholder="${esc(t("Search"))}" value="${esc(query)}"></label></div><div class="sfmtp-entry-list">${drawList(query)}</div><p class="hint">${esc(t("ImportWarning"))}</p></div>`;
   new Dialog(
     {
       title: `${t("Title")} — ${packLabel(collection.split(".").pop())}`,
@@ -2254,7 +2239,7 @@ async function searchFamiliarItems(actor = activeActor(), query = "familiar") {
     String(a.entry.name).localeCompare(String(b.entry.name)),
   );
   const visible = results.slice(0, 150);
-  const content = `<div class="sfmtp-browser"><input type="search" name="sfmtp-familiar-search" placeholder="${esc(t("Search"))}" value="${esc(query)}"><div class="sfmtp-entry-list">${visible.map((r, i) => `<button type="button" class="sfmtp-familiar-entry" data-result="${i}"><span>${esc(r.entry.name)}</span><small>${esc(r.pack.collection)}</small></button>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div><p class="hint">${esc(t("ImportWarning"))}</p></div>`;
+  const content = `<div class="sfmtp-browser"><div class="sfmtp-search-row"><label for="sfmtp-familiar-search">${esc(t("Search"))}<input id="sfmtp-familiar-search" type="search" name="sfmtp-familiar-search" placeholder="${esc(t("Search"))}" value="${esc(query)}"></label></div><div class="sfmtp-entry-list">${visible.map((r, i) => `<button type="button" class="sfmtp-familiar-entry" data-result="${i}"><span>${esc(r.entry.name)}</span><small>${esc(r.pack.collection)}</small></button>`).join("") || `<p>${esc(t("NoEntries"))}</p>`}</div><p class="hint">${esc(t("ImportWarning"))}</p></div>`;
   new Dialog(
     {
       title: t("FamiliarSearch"),
@@ -2479,16 +2464,6 @@ Hooks.once("ready", async () => {
           getRobotData(companion).ownerActorId !== controller.id)
       )
         throw new Error(t("InvalidActorLink"));
-      const summary = robotSummary(controller);
-      if (
-        customizationCapacity(
-          modifications,
-          summary.generalTotal,
-          summary.commercialSlots,
-          summary.gradedSlots,
-        ).rejected.length
-      )
-        throw new Error(t("NoSlots"));
       await controller.setFlag(FLAG, "robot", { ...data, modifications });
       await syncAutomation(controller);
     },

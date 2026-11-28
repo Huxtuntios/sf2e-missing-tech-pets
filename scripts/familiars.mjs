@@ -7,11 +7,34 @@ import { MODULE_ID } from "./item-sources.mjs";
 import { buildFamiliarSource } from "./familiar-sources.mjs";
 import { choiceVariants, preserveRuleChoices } from "./choice-variants.mjs";
 const queues = new Map();
+// Технический бюджет операций, независимый от игрового allowance.
+export const MAX_FAMILIAR_ABILITY_COPIES = 1000;
 
 const fail = (key) => {
   throw new Error(t(key));
 };
 const itemsOf = (actor) => Array.from(actor.items ?? []);
+export function familiarSelectionIds(controls, maximum = Infinity) {
+  const selected = [];
+  for (const input of controls) {
+    const id = input.dataset?.sfmtpId ?? input.value;
+    if (input.type === "number") {
+      const count = Number(input.value);
+      if (!Number.isSafeInteger(count) || count < 0 || typeof id !== "string")
+        fail("FamiliarSelectionInvalid");
+      if (count > maximum) fail("FamiliarLimit");
+      if (selected.length + count > MAX_FAMILIAR_ABILITY_COPIES)
+        fail("FamiliarWorkLimit");
+      for (let index = 0; index < count; index++) selected.push(id);
+    } else if (input.checked) {
+      if (typeof id !== "string") fail("FamiliarSelectionInvalid");
+      if (selected.length >= MAX_FAMILIAR_ABILITY_COPIES)
+        fail("FamiliarWorkLimit");
+      selected.push(id);
+    }
+  }
+  return selected;
+}
 export function assertFamiliarAccess(actor) {
   if (!supportedSystem()) fail("SystemMismatch");
   if (
@@ -79,7 +102,11 @@ export async function savePetProfile(owner, profile) {
     if (linkedFamiliars(owner).length) fail("SourcePetConflict");
     const petAbilities = new Set(
       (await familiarCatalog())
-        .filter((entry) => entry.category === "pet")
+        .filter(
+          (entry) =>
+            entry.category === "pet" ||
+            (game.user?.isGM && entry.category === "familiar"),
+        )
         .map((entry) => entry.id),
     );
     if (
@@ -100,8 +127,7 @@ export async function savePetProfile(owner, profile) {
 
 export function familiarAllowance(owner, familiar) {
   const override = familiar.getFlag(MODULE_ID, "familiarAllowance");
-  if (Number.isInteger(override) && override >= 0 && override <= 50)
-    return override;
+  if (Number.isSafeInteger(override) && override >= 0) return override;
   const native = Number(owner?.system?.attributes?.familiarAbilities?.value);
   return Math.max(
     sourceFamiliarAllowance(owner),
@@ -220,30 +246,61 @@ async function syncNow(owner, familiar, selectedIds) {
     familiar.system?.master?.id !== owner.id
   )
     fail("FamiliarAccess");
+  if (systemId() === "sf2e") fail("FamiliarNativeSystemRequired");
   if (
     !Array.isArray(selectedIds) ||
     selectedIds.some((id) => typeof id !== "string")
   )
     fail("FamiliarSelectionInvalid");
+  if (selectedIds.length > MAX_FAMILIAR_ABILITY_COPIES)
+    fail("FamiliarWorkLimit");
   const catalog = await familiarCatalog();
-  const ids = [...new Set(selectedIds)];
-  if (ids.some((id) => !catalog.some((entry) => entry.id === id)))
-    fail("FamiliarSelectionInvalid");
+  const catalogById = new Map(catalog.map((entry) => [entry.id, entry]));
+  const selectedCounts = new Map();
+  for (const id of selectedIds) {
+    if (!catalogById.has(id)) fail("FamiliarSelectionInvalid");
+    selectedCounts.set(id, (selectedCounts.get(id) ?? 0) + 1);
+  }
   const all = familiarAbilityItems(familiar);
   const protectedItems = all.filter(
     (item) => !familiarCanRemove(item, owner, familiar),
   );
-  const protectedSlugs = new Set(
-    protectedItems.map((item) => item.system?.slug),
-  );
-  const entries = ids
-    .filter((id) => !protectedSlugs.has(id))
-    .map((id) => catalog.find((entry) => entry.id === id));
+  const protectedCounts = new Map();
+  for (const item of protectedItems) {
+    const slug = item.system?.slug;
+    protectedCounts.set(slug, (protectedCounts.get(slug) ?? 0) + 1);
+  }
+  const entries = [];
+  for (const [id, count] of selectedCounts) {
+    const entry = catalogById.get(id);
+    const desired = entry.repeatable ? count : 1;
+    if (desired > familiarAllowance(owner, familiar)) fail("FamiliarLimit");
+    const manageable = Math.max(0, desired - (protectedCounts.get(id) ?? 0));
+    for (let index = 0; index < manageable; index++) entries.push(entry);
+  }
+  if (protectedItems.length + entries.length > MAX_FAMILIAR_ABILITY_COPIES)
+    fail("FamiliarWorkLimit");
   validateFamiliarSelection(entries, owner, familiar, protectedItems, catalog);
-  const expected = new Set(entries.map((entry) => entry.id));
+  const desiredCounts = new Map();
+  for (const entry of entries)
+    desiredCounts.set(entry.id, (desiredCounts.get(entry.id) ?? 0) + 1);
+  const existingManageableCounts = new Map();
+  for (const item of all) {
+    if (!familiarCanRemove(item, owner, familiar)) continue;
+    const slug = item.system?.slug;
+    existingManageableCounts.set(
+      slug,
+      (existingManageableCounts.get(slug) ?? 0) + 1,
+    );
+  }
   // Не дублируем вручную добавленные действия и не трогаем изменённые/врождённые.
   const toCreate = entries
-    .filter((entry) => !all.some((item) => item.system?.slug === entry.id))
+    .filter((entry) => {
+      const existing = existingManageableCounts.get(entry.id) ?? 0;
+      if (!existing) return true;
+      existingManageableCounts.set(entry.id, existing - 1);
+      return false;
+    })
     .map((entry) => {
       const source = localizeItemSource(buildFamiliarSource(entry, systemId()), "familiar-abilities", entry);
       delete source._id;
@@ -301,11 +358,18 @@ async function syncNow(owner, familiar, selectedIds) {
       throw error;
     }
   }
-  const obsolete = all.filter(
-    (item) =>
-      familiarCanRemove(item, owner, familiar) &&
-      !expected.has(item.system.slug),
-  );
+  const retainedCounts = new Map();
+  const obsolete = all.filter((item) => {
+    if (!familiarCanRemove(item, owner, familiar)) return false;
+    const slug = item.system?.slug;
+    const retained = retainedCounts.get(slug) ?? 0;
+    if (retained < (desiredCounts.get(slug) ?? 0)) {
+      retainedCounts.set(slug, retained + 1);
+      return false;
+    }
+    return true;
+  });
+  const obsoleteIds = new Set(obsolete.map((item) => item.id));
   if (obsolete.length)
     await familiar.deleteEmbeddedDocuments(
       "Item",
@@ -326,6 +390,7 @@ async function syncNow(owner, familiar, selectedIds) {
   );
   let upgraded = 0;
   for (const item of all) {
+    if (obsoleteIds.has(item.id)) continue;
     const source = desiredBySlug.get(item.system?.slug);
     if (!source || !familiarCanRemove(item, owner, familiar)) continue;
     // Целевое состояние сохраняет поля схемы, которых нет в фабрике
@@ -342,7 +407,7 @@ async function syncNow(owner, familiar, selectedIds) {
     sys.actionType = source.system.actionType;
     sys.actions = source.system.actions;
     sys.publication = source.system.publication;
-    sys.rules = source.system.rules;
+    sys.rules = structuredClone(source.system.rules);
     sys.description = { ...sys.description, value: source.system.description.value };
     sys.traits = { ...sys.traits, value: source.system.traits.value };
     // Сохраняем подтверждённые выборы ChoiceSet, чтобы обновление не сбрасывало
@@ -411,6 +476,8 @@ function choiceClausePasses(clause, options) {
 export function choicePredicatePasses(predicate, options) {
   if (!predicate) return true;
   const clauses = Array.isArray(predicate) ? predicate : [predicate];
+  const Predicate = globalThis.game?.pf2e?.Predicate;
+  if (typeof Predicate === "function") return new Predicate(clauses).test(options);
   return clauses.every((c) => choiceClausePasses(c, options));
 }
 export function optionsWithSelections(actor, pending, selections) {

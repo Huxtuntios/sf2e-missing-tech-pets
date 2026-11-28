@@ -1,12 +1,14 @@
 # SF2e Missing Tech Pets
 
-## 1.7.0 — PF2e, Russian content and safer selections
+## 1.9.1 — Native SF2e familiars, warning-only checks and device automation
 
-Five pack families are supplied for each system (10 packs, 178 documents). English remains the source language; all 89 distinct documents have Russian names and descriptions. Babele is optional: catalogs, local source viewers and newly generated Items are localized without it. Enable Babele for translated native compendium display; translation files use stable document IDs. IDs, slugs, UUIDs and rule keys are not translated.
+Four robot pack families are supplied for each system, plus the PF2e-only `pf2e-familiar-abilities` pack and the Minibot packs (13 game-content packs), plus a bilingual guide pack (14 packs, 202 source documents including the two guide entries). English remains the source language; all 89 distinct game-content documents have Russian names and descriptions. Babele is optional: catalogs, local source viewers and newly generated Items are localized without it. Enable Babele for translated native compendium display; translation files use stable document IDs. IDs, slugs, UUIDs and rule keys are not translated.
 
-Valid ChoiceSet changes remain manageable rather than protecting an otherwise unchanged Item forever. Linguistic Upload and Glow Up require Artificial Personality or Sapient in module selections. Existing invalid legacy selections are not silently erased. Familiar saves report actual creation/removal counts; cancellation and incomplete creation preserve the previous ability set.
+Valid ChoiceSet changes remain manageable rather than protecting an otherwise unchanged Item forever. Linguistic Upload and Glow Up require Artificial Personality or Sapient in module selections. Existing invalid legacy selections are not silently erased. SF2e 1.7.2+ familiar selections use the system's native items and sheet; PF2e keeps the module's protected local selection workflow.
 
-**Release candidate:** publication, a tag and live-world compatibility verification are separate maintainer gates. See [audit](docs/AUDIT-1.7.0.md) and [release notes](docs/RELEASE-NOTES.md).
+**User guide:** [English](docs/guide-en.md) · [Русский](docs/guide-ru.md) · Foundry: **Compendiums → SF2e Missing Tech Pets → Tech Pets: User Guide / Руководство**.
+
+**Release status:** 1.9.1 is prepared but not published; a tag and GitHub Release remain maintainer gates. Automated checks and the SF2e live matrix passed except for the explicitly listed BLOCKED gates. See [release notes](docs/RELEASE-NOTES.md) and [changelog](CHANGELOG.md).
 
 ## Descriptions, bonus abilities and updates
 
@@ -22,7 +24,7 @@ The installation/update URL remains:
 https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/latest/download/module.json
 ```
 
-Foundry only sees a newer version after its public GitHub release and updated Assets exist. Committing files or receiving a ZIP does not publish a release. Publish tag **v1.7.0** as a normal **Latest** release, not a draft or prerelease. The release workflow now verifies the version returned by the public latest manifest after verifying the uploaded Assets. If an old installation uses a tag-specific manifest, reinstall once using the stable URL above. See [release instructions](docs/RELEASING.md).
+Foundry only sees a newer version after its public GitHub release and updated Assets exist. Committing files or receiving a ZIP does not publish a release. Publish tag **v1.9.1** as a normal **Latest** release, not a draft or prerelease. The release workflow verifies the version returned by the public latest manifest after verifying the uploaded Assets. If an old installation uses a tag-specific manifest, reinstall once using the stable URL above. See [release instructions](docs/RELEASING.md).
 
 
 ## Robot customization sources
@@ -32,15 +34,15 @@ All **36 robot customizations** have native bonus feat Items in `robot-customiza
 - **Passive Rule Elements (10):** Aquatic Adaptation, Armored Plates, Climber, Flier, Burrower, Nightvision Sensors, Olfactory Receptors, Echolocation, Hardened Chassis and Speedster.
 - **Manual resolution (26):** the other customizations have descriptions and local document buttons, without invented numerical effects. Speakers, for example, describes speaking through the robot; it does not need an artificial bonus. The catalog marks the difference, and synchronization reports manual selections as information rather than as missing sources.
 - **Armored Plates:** the native ChoiceSet asks for +1, or +2 for an actual Superior robot companion. Select the appropriate bonus when the Item is added; update its Rule Element selection if the robot advances. The catalog's grade limit does not itself grant advancement or decide this bonus.
-- Slot costs, grade limits and existing prerequisites still apply. Possessing an Item does not automate every active effect in its description.
+- Slot costs, grade limits and known prerequisites produce warnings rather than module-only blockers; native rules and player/GM decisions remain authoritative. Possessing an Item does not automate every active effect in its description.
 
 **Upgrading:** reload the world, open the robot's **Feats/Abilities → Robot customizations** section and save the current selection again. Keep the same profile choices. A previously module-generated, unchanged customization is corrected safely; old Actions are replaced with bonus feats after creating their replacement. Manually added or edited Items are retained; review any protected old copy yourself instead of deleting Items in bulk. An exact native drag-and-drop copy of an included customization is not duplicated or adopted for automatic deletion.
 
 Rules are included in the local Robot Customizations Item pack.
 
-## Optional PF2e Dailies integration
+## Optional PF2e Dailies integration (PF2e only)
 
-**PF2e Dailies (`pf2e-dailies`) is optional; this adapter enables only version 4.23.1. Familiar tools do not require Companion Compendia.** Integration uses the public `game.dailies.api.registerCustomDailies` API, without replacing methods or modifying the Dailies API. The API contract was checked against Dailies 4.23.1.
+**PF2e Dailies (`pf2e-dailies`) is optional; this adapter enables only version 4.23.1. Familiar tools do not require Companion Compendia.** Integration uses the public `game.dailies.api.registerCustomDailies` API, without replacing methods or modifying the Dailies API. The API contract was checked against Dailies 4.23.1. SF2e 1.7.2+ uses native familiar content and never delegates its preparation to this custom daily; an old SF2e connection only offers **Disconnect**.
 
 1. Enable Dailies and reload the world. Link one native `familiar` actor to its `character` owner; you must own both actors.
 2. Close existing daily-preparation windows. On the familiar sheet, expand **Choose familiar abilities** and click **Prepare in Dailies**. The same controls are available in the familiar management tool.
@@ -49,9 +51,9 @@ Rules are included in the local Robot Customizations Item pack.
 5. Use Dailies' normal rest workflow before the next preparation. Only this module's unchanged managed daily abilities are removed by its rest callback; innate, manual, third-party and edited Items remain protected and count against the limit.
 6. **Disconnect Dailies integration** restores the previous standard-set setting unless you have changed that setting manually. The familiar's Items are retained; the local editor becomes available again. If Dailies is absent or its API is incompatible, the local editor remains available.
 
-The set offers the module's 38 Tech Core abilities, checks capacity and known prerequisites, avoids duplicates, and retains stable source UUIDs. Protected abilities are listed separately and subtract from the available choices. Dailies remembers the last choices. Empty choices are allowed. If the familiar already has temporary abilities created by the standard Dailies set, rest through Dailies before connecting; this module never adopts or deletes those foreign Items.
+The PF2e set offers the module's 38 Tech Core abilities from `pf2e-familiar-abilities`, reports capacity and known-prerequisite warnings, avoids duplicates, and retains stable source UUIDs. Protected abilities are listed separately and subtract from the available choices. Dailies remembers the last choices. Empty choices are allowed. Repeatable Skilled uses numeric counts, independent ChoiceSets and Dailies `skipUnique`. If the familiar already has temporary abilities created by the standard Dailies set, rest through Dailies before connecting; this module never adopts or deletes those foreign Items.
 
-This integration does **not** automate the active effects described by every ability, grant a familiar feat, implement repeatable Skilled variants, or replace the system's familiar statistics. Existing manual-resolution and Rule Element boundaries still apply. Other third-party custom daily sets that also modify familiar abilities must be disabled separately. An error in this set does not roll back unrelated Dailies preparations. Configuration changes should be followed by closing and reopening Dailies, not using an old preparation window.
+This integration does **not** automate every active effect described by an ability, grant a familiar feat, or replace the system's familiar statistics. Existing manual-resolution and Rule Element boundaries still apply. Other third-party custom daily sets that also modify familiar abilities must be disabled separately. An error in this set does not roll back unrelated Dailies preparations. Configuration changes should be followed by closing and reopening Dailies, not using an old preparation window.
 
 Reference: [PF2e Dailies](https://github.com/reonZ/pf2e-dailies), [public API](https://github.com/reonZ/pf2e-dailies/blob/master/src/main.ts), [standard familiar set](https://github.com/reonZ/pf2e-dailies/blob/master/src/data/familiar.ts).
 
@@ -60,11 +62,12 @@ Reference: [PF2e Dailies](https://github.com/reonZ/pf2e-dailies), [public API](h
 
 Character-sheet header buttons have been removed. Open **Configure Settings → Module Settings → SF2e Missing Tech Pets → Open tools** for initial creation, links, source references and advanced tools. Select the actor there; the public API remains available.
 
-- **Robot companion:** open the companion's **Feats/Abilities** tab and expand **Robot customizations**. Current selections, all 36 catalog entries, grades and repeatable counts are shown together. Change the choices and click **Save selection**. Slot and grade checks apply. Manual and unknown legacy records are preserved; the included customization Items supply the sources; entries marked manual still require manual resolution.
-- **Native familiar:** expand **Choose familiar abilities** in its existing **Abilities** section. Inspect the 38 available abilities, change the daily set and save. Innate, manually added and edited Items cannot be removed here. Native ability Items remain visible in the system's list.
+- **Robot companion:** open the companion's **Feats/Abilities** tab and expand **Robot customizations**. Current selections, all 36 catalog entries, grades and repeatable counts are shown together. Change the choices and click **Save selection**. Slot, grade and known-prerequisite issues are reported as warnings; the saved catalog selection is still applied. Manual and unknown legacy records are preserved; the included customization Items supply the sources; entries marked manual still require manual resolution.
+- **Native familiar on SF2e 1.7.2+:** use **Browse** in the system sheet's **Abilities** section. The module does not add an inline ability editor or create replacement Items.
+- **Native familiar on PF2e:** expand **Choose familiar abilities** in the existing **Abilities** section. The module's 38-entry PF2e catalog, protected daily selection and optional Dailies integration remain available.
 - The inline editors are shown on the companion/familiar, not every owner character. Only owners of both linked actors can save. If actor data changes while editing, reopen the sheet rather than overwrite the newer data.
 - Robot chassis are hidden from the native character ancestry picker, including world copies with retained source metadata. Drag them from **Robot Chassis (Tech Core)** onto a separate companion actor of type `character`, as with Companion Compendia. The catalog is reference-only; it no longer assigns chassis through a selection button. Existing chassis and user data are retained.
-- Remaining tool windows are bounded by the viewport and their contents scroll. Catalogs have their own scroll area and search.
+- Remaining tool windows are bounded by the viewport. The dialog's main content area is the single vertical scroll owner; catalogs use that area and provide search.
 
 After updating, reload the world page to refresh translations. Existing imported chassis retain their saved image: choose the matching SVG in `modules/sf2e-missing-tech-pets/assets/icons/` in the Item image picker. Custom images are not overwritten.
 
@@ -73,7 +76,7 @@ After updating, reload the world page to refresh translations. Existing imported
 ![Foundry VTT 14](https://img.shields.io/badge/Foundry_VTT-14-informational)
 ![Starfinder 2e](https://img.shields.io/badge/System-Starfinder_2e-orange)
 
-**Version 1.7.0 candidate.** Tech Core robot companions and native familiars: items and tools for Foundry VTT v14 / SF2e and PF2e.
+**Version 1.9.1 candidate.** Tech Core robot companions, native SF2e familiars and mechanic exocortex tools for Foundry VTT v14 / SF2e and PF2e.
 
 > Action descriptions and automated mechanics are different. See the automation notes below for effects that require manual resolution.
 
@@ -96,7 +99,7 @@ The source list is a curated SF2e integration, **not an exhaustive importer of P
 See [source guide](docs/COMPANION-SOURCES.md) for provenance and boundaries.
 
 
-## Mechanic mines and turret (unreleased)
+## Mechanic mines and turret (1.9.1)
 
 On the mechanic's **Actions → Encounter** tab, expand **Mechanic: Exocortex**. Edit the carried mine count or place/collect mines directly. The manager additionally offers daily preparations, crafting, mine sheets and detonation. Placement spends a mine only after creating its token; Escape/right-click cancels without spending it. The same carried/max mine count is shown in the character sheet's **Resources** block, and the turret array selector is available directly in the inline panel.
 
@@ -115,11 +118,11 @@ A standalone `*` in an action description is the manual-resolution marker: the m
 ## Compatibility and optional integrations
 
 - Foundry VTT **v14**, minimum **14.361**. The manifest's `verified` value is unchanged; it is not proof of live testing of this build.
-- Declared systems: **SF2e 1.6.0+** and **PF2e 8.7.0+**. Sources reviewed for this change: SF2e 1.7.0, PF2e 8.7.0 and SF2e Anachronism 2.5.0.
+- Declared systems: **SF2e 1.7.2+** and **PF2e 8.7.0+**. SF2e familiar abilities come from the native system pack; versions older than 1.7.2 are unsupported and no module fallback pack is provided. Familiar sources were reviewed against exact SF2e tag `sf2e-1.7.2`, commit `42040d8b7850e7a99389887e2e0d8ae166b08815`.
 - **PF2e Companion Compendia (`pf2e-animal-companions`) 7.6.3+ is optional (`relationships.recommends`).** Its base class is required for robot chassis, but familiar tools and exocortex bookkeeping do not require it. Pack contracts were reviewed against 7.7.3; the declared minimum is unchanged.
 - **PF2e + SF2e Anachronism:** mechanic features and SF2e source references require an active Anachronism installation and its UUID redirects. PF2e without Anachronism still offers native familiars and the module's PF2e robot packs; it does not invent mechanic features.
-- **Dailies:** only 4.23.1 is enabled by this adapter; other versions use the local editor. **Babele:** optional Russian compendium display, source-reviewed against 2.9.1.
-- Unit/mock and browser-fixture checks are not live compatibility verification. This build has not been installed in a disposable Foundry world. See [audit and live checklist](docs/AUDIT-1.7.0.md).
+- **Dailies:** only 4.23.1 is enabled by this adapter and only for PF2e familiar preparation; other versions use the PF2e local editor. **Babele:** optional Russian compendium display, source-reviewed against 2.9.1.
+- Unit/mock and browser-fixture checks are not live compatibility verification. This build was exercised in Foundry 14.371 / SF2e 1.7.2 with independent Gamemaster2 and Player3 clients: 81 of 85 scenarios passed. PF2e familiar, Anachronism, Dailies and a targeted live MAP Strike remain BLOCKED; multi-client race stress was not performed. See [release notes](docs/RELEASE-NOTES.md).
 
 Dependency manifest:
 
@@ -137,7 +140,7 @@ Enable Companion Compendia if using robot chassis. In **Add-on Modules → Insta
 https://github.com/Huxtuntios/sf2e-missing-tech-pets/releases/latest/download/module.json
 ```
 
-This address becomes available after the first regular GitHub release has been published and its **Release** workflow has completed. It does not resolve to prereleases. To install a prerelease, use its version-specific `module.json` asset.
+This stable address serves the latest actually published regular release. The v1.9.1 assets become available only after a maintainer publishes that version and its **Release** workflow completes. Foundry does not update from a commit, PR or local ZIP. To install a prerelease, use its version-specific `module.json` asset.
 
 ### Manual installation
 
@@ -154,53 +157,19 @@ The archive includes ready-to-use **LevelDB compendiums**. Node.js and a build s
 
 ## Familiars on Character Sheets
 
-SF2e 1.6.0 already includes the native `familiar` actor type, its system sheet, `system.master.id` / `system.master.ability`, inherited master statistics, and Rule Element processing. The familiar panel adds convenient entry points and Tech Core content. It does not copy PF2e's actor engine or duplicate the system's calculations.
+SF2e 1.7.2+ includes 38 native Tech Core familiar abilities in `Compendium.sf2e.familiar-abilities`. The module no longer ships an SF2e familiar-abilities pack, inline editor, daily synchronizer or custom Dailies preparation for those documents. PF2e keeps the separate `pf2e-familiar-abilities` pack and its existing protected local workflow.
 
-1. For initial setup, open **Module Settings → SF2e Missing Tech Pets → Open tools**, select the owner and choose **Familiars**. After linking, change the daily set directly in the familiar sheet's **Abilities** section. The advanced manager remains available from settings.
-2. Create a native familiar, or select an existing `familiar` actor that is not assigned to another master. Select the master's attribute and click **Link / save attribute**. A newly created familiar copies the master's ownership permissions. Foundry still enforces permission to create actors; if you cannot create one, ask your GM to do so.
-3. Open the familiar's native sheet and check its statistics. The module does not grant a familiar feat, determine whether the character is entitled to a familiar, or replace system methods.
-4. Select and save a daily ability set. The allowance uses recognized familiar grants (2/4/6) and the native counter without adding them together. With neither source nor native capacity, it is **0**, not an automatic grant of two abilities. An explicit allowance can be entered for house rules or unautomated feats; leave it blank to restore automatic handling. This panel does not create feats or change the master's native counter.
-5. Mark installed innate abilities and save those markers separately. Innate abilities count toward the allowance and cannot be removed by changing the daily set. The module does not infer them from artwork or creature type; they are explicitly designated by the user.
+1. Open **Module Settings → SF2e Missing Tech Pets → Open tools**, select the owner and choose **Familiars**.
+2. Create a native familiar, or select an existing `familiar` actor that is not assigned to another master. Select the master's attribute and click **Link / save attribute**. A newly created familiar copies the master's ownership permissions; Foundry still enforces actor-creation permission.
+3. On SF2e 1.7.2+, open the native familiar sheet and use **Browse** in **Abilities**. Selection, ChoiceSet prompts, saving and reopening are handled by SF2e. The module only opens that sheet and never creates replacement ability Items.
+4. On PF2e, use the module's **Choose familiar abilities** panel or the optional PF2e Dailies integration. Its capacity, prerequisite, duplicate and manual-edit protections remain unchanged.
+5. SF2e older than 1.7.2 is unsupported. Update the system before using 1.9.1; no module ability fallback is provided.
 
-The panel supports searching, reading descriptions, opening installed Items, sending them to chat, and opening the native familiar sheet. Links persist across restarts through native Actor data. A familiar assigned to another master is not silently reassigned. If several familiars are already linked to the same master, select the one you want to inspect and correct unwanted links on their native sheets.
+### Existing data and migration
 
-### Tech Core Abilities
+Existing embedded Items are **not deleted, rewritten or mass-migrated**. The audit found Rule Element differences for Amphibious, Construct, Damage Avoidance, Dragon, Elemental, Fast Movement, Fungus, Plant, Resistance and Skilled; native Skilled also lacks the module's Computers and Piloting choices. Because those differences make automatic replacement ambiguous, old module Items remain legacy alongside any native Items. Review their descriptions, saved ChoiceSet values and references manually before removing or replacing anything.
 
-The `familiar-abilities` pack contains **38 standalone SF2e Action Items** in the Pet, Familiar, and Master categories, with full English descriptions. These are abilities, not 38 ordinary character feats. They ship with this module, do not require searching for similarly named PF2e Items, and have stable IDs, slugs, and source IDs. All are placed on the familiar; Master ability effects are not automatically applied to the master.
-
-**Rule Elements are provided for 10 passive abilities:**
-
-- **Burrower:** burrow Speed 5 feet.
-- **Climber:** climb Speed 25 feet.
-- **Flier:** fly Speed 25 feet.
-- **Darkvision.**
-- **Echolocation:** precise, 20 feet.
-- **Scent:** imprecise, 30 feet.
-- **Tough:** +2 HP per level.
-- **Dragon, Fungus, and Plant:** replace the animal trait with the corresponding trait.
-
-The `BaseSpeed`, `Sense`, `FlatModifier`, and `ActorTraits` schemas were checked against SF2e 1.6.0.
-
-**The remaining 28 abilities provide rules text for manual resolution.** In particular:
-
-- Construct does not automatically grant immunities.
-- Elemental, Resistance, Skilled, Fast Movement, and Damage Avoidance require manual configuration of their choices or mechanics.
-- Master abilities do not automatically change the master's resources, spells, Focus Points, or HP.
-- Familiar Focus is assigned a cost of 2 actions, but the module neither spends those actions nor restores a Focus Point programmatically.
-
-The panel checks required abilities for Construct, Elemental, Kinspeech, Master's Form, Plant Form, and Toolbearer, as well as the master's level for Kinspeech. Check all other prerequisites, choices, languages, spellcasting requirements, and effect eligibility against the descriptions.
-
-Repeated selections of Skilled for different skills currently require native drag-and-drop and manual configuration; the panel selects one copy. Imports through the module's API or browser route familiar actions to the native familiar, not to a `character` robot. Native drag-and-drop remains a user-controlled operation: do not drop these Items onto the robot or master.
-
-Changing the daily set removes only unchanged Items created by this panel for the current master. Manually added, third-party, edited, and innate Items are retained and count toward the allowance. Remove them deliberately on the native sheet if needed. Repeated synchronization and queued operations within one client do not create duplicates. Cross-client writes are not locked; use one controlling client. Failure to load the catalog does not clear existing abilities.
-
-### Migrating from the Old Familiar Catalog
-
-Existing `robot.familiarAbilities` entries are not erased or transferred without confirmation. **Select saved legacy entries** only checks recognized entries in the panel; save the daily set afterward to import them onto the actual familiar.
-
-Old Items on the `character` robot are not deleted. **Legacy robot synchronization no longer creates familiar Items on a character actor:** those selections are reported as skipped, while existing applied Items remain protected. After making a backup, review and manually remove unwanted old effects so they do not remain active on both the robot and familiar.
-
-Vital Bond and Spell Delivery are separate catalog entries. Their descriptions remain separate without adding unsupported mechanics.
+Old `robot.familiarAbilities` profile entries and Items on character robots remain unchanged. If an SF2e familiar still has the old Dailies delegation flag, the native manager offers **Disconnect** only; it restores the previous Dailies setting without preparing or deleting abilities.
 
 ## Master and Robot Companion
 
@@ -223,10 +192,11 @@ An actor cannot have two ancestry Items. The module **does not delete** a confli
 | `robot-chassis` | 5 ancestry Items: Agile, Imitator, Powerful, Surveillance, and Tank |
 | `robot-advanced-maneuvers` | 5 action Items: Surgical Strike, Disturbing Display, Hydraulic Flipper, Blinding Spotlight, and Ram Slam |
 | `robot-support` | 5 separate action Items containing each chassis's Support Benefit |
-| `familiar-abilities` | 38 action Items: Pet, Familiar, and Master abilities from Tech Core |
+| `pf2e-familiar-abilities` | 38 PF2e action Items: Pet, Familiar, and Master abilities from Tech Core; SF2e uses the system pack instead |
 | `robot-customizations` | 36 bonus feat Items with descriptions; 10 contain passive Rule Elements |
+| `guide` | Two bilingual JournalEntry documents, EN and RU, with 11 pages each |
 
-Each family also has a `pf2e-` collection with the same IDs, slugs and types. Chassis use native ancestry fields and Rule Elements for base attribute modifiers, HP, size, Speeds, senses, skill training, traits and Strikes. `GrantItem` uses the active system's Companion Compendia class:
+The four robot families also have `pf2e-` collections with the same IDs, slugs and types. Chassis use native ancestry fields and Rule Elements for base attribute modifiers, HP, size, Speeds, senses, skill training, traits and Strikes. `GrantItem` uses the active system's Companion Compendia class:
 
 ```text
 SF2e: Compendium.pf2e-animal-companions.sf-AC-Features.Item.KKOgokqHa7RjVDN6
@@ -254,7 +224,7 @@ Conditional, calculated, and ranged attacks, as well as sources with ambiguous s
 
 ## Customizations, Abilities, and Slots
 
-- The 36 customizations have their own source Items; search tools and the compendium browser are retained. The 38 familiar abilities now have standalone Items and a dedicated panel.
+- The 36 customizations have their own source Items; search tools and the compendium browser are retained. SF2e familiars use the 38 native SF2e 1.7.2 documents; PF2e familiars keep the separate 38-item module pack and protected local panel.
 - Imports use Item packs for the active system; opposite-system packs and Rule references, incompatible metadata and unknown Rule Element keys are rejected. Anachronism UUID redirects are used for curated SF2e features in PF2e, not as permission to import arbitrary opposite-system documents.
 - Known robot customizations use exact own-catalog IDs, never familiar Items with matching names. For other searches, exact slug/identifier matches are searched across all allowed packs **before** falling back to names. Item types are checked. Imports preserve Rules and `flags.core.sourceId`.
 - Unidentified third-party packs without system metadata are not automatically considered safe.
@@ -262,7 +232,7 @@ Conditional, calculated, and ranged attacks, as well as sources with ambiguous s
 - A manual entry is a note and slot bookkeeping, not a functioning Rule Element.
 - Additional slots can be assigned by an exact slug in the `slotGrantRules` setting or through the Item flag `flags.sf2e-missing-tech-pets.modificationSlots`.
 - The generic `customization` slug does not grant slots by itself. Duplicate sources do not grant slots repeatedly, and a rule plus a flag on the same Item do not stack.
-- Selections exceeding available slots are saved but skipped during synchronization. A catalog grade does not replace checking all gameplay prerequisites.
+- Selections exceeding available slots are saved and applied with a warning. Catalog grade and known prerequisites are also warning-only module checks; native rules and GM decisions remain authoritative.
 
 ## Data Safety and Upgrading
 
@@ -274,6 +244,8 @@ Only module-generated Items belonging to the relevant `controllerActorId` and ma
 
 Legacy entries without a `controllerActorId` are recognized only when the previous companion is confirmed through `lastAutomationSync`. A missing snapshot still prevents automatic deletion.
 
+**Rollback:** restore both the pre-update module folder and the matching pre-update world snapshot. A module-only rollback is unsupported because 1.9.1 normalizes device control fingerprints; older code can then mistake unchanged generated Items for manual edits and skip synchronization.
+
 ## Mechanic: Exocortex
 
 Open **Tech Pets → Mechanic: Exocortex** on the mechanic's character. First choose the exocortex through the **native SF2e class feature**. The panel recognizes owned Drone, Mine and Turret features, including multiple variants obtained legitimately. It does not grant the class, dedication, feats or an extra exocortex.
@@ -283,7 +255,7 @@ The integration uses native feature/action UUIDs reviewed in **SF2e 1.7.0**; in 
 ### Drone
 
 - Link the mechanic and a separate **character** companion in Tech Pets; drag its chassis from the Robot Chassis compendium. The link must be reciprocal.
-- The Drone feature adds **two restricted commercial customization slots** to that linked companion's profile. These are separate from ordinary slots: higher-grade customizations and manual notes cannot use them. Their removal does not erase profile selections.
+- The Drone feature adds **two restricted commercial customization slots** to that linked companion's profile. A Mechanic Archetype with a persisted Exocortex Drone selection correctly reaches **three commercial slots total**; duplicate sources and explicit overrides do not stack. Higher-grade customizations and manual notes cannot use restricted commercial slots. Their removal does not erase profile selections.
 - Save whether Command costs **one or two actions**, as a reminder of the normal two or three drone actions. The module does not spend actions or command tokens.
 - Confirm completion of repair/daily preparations to restore the linked drone's HP, or completion of its one-minute emergency reboot to restore **1 HP from 0**. These buttons update only HP; they do not advance time, remove conditions or apply shutdown immunity.
 - Control range, exclusive owner control/repair, Desperate Repair, Killbot and critical-specialization reminders are shown. Mod effects and range enforcement remain manual.
@@ -367,11 +339,11 @@ npm run check
 npm test
 ```
 
-Robot Item sources are defined in `data/robot-chassis.json` and `scripts/item-sources.mjs`. Familiar sources are defined in `data/familiar-abilities.json` and `scripts/familiar-sources.mjs`.
+Robot Item sources are defined in `data/robot-chassis.json` and `scripts/item-sources.mjs`. PF2e familiar sources are defined in `data/familiar-abilities.json` and `scripts/familiar-sources.mjs`; the SF2e native UUID mapping is kept beside that factory.
 
 Customization sources are defined in `data/robot-customizations.json` and `scripts/customization-sources.mjs`.
 
-The build updates ten `packs/src/` directories, textual `.db` snapshots, ready-to-use LevelDB directories and ten Babele translation files. The five PF2e collections have the `pf2e-` prefix; each system has 89 documents. The manifest loads **LevelDB**. The `.db` files are retained as inspectable text snapshots, not as the runtime pack paths for v14.
+The build updates fourteen `packs/src/` directories, textual `.db` snapshots, ready-to-use LevelDB directories and thirteen Babele translation files (200 game-content source documents plus two guide sources). The five PF2e collections have the `pf2e-` prefix, including `pf2e-familiar-abilities`; no SF2e familiar pack is generated. The universal `guide` JournalEntry pack contains separate EN and RU entries and does not use Babele. The manifest loads **LevelDB**. The `.db` files are retained as inspectable text snapshots, not as the runtime pack paths for v14.
 
 Reproducibility is checked by document contents and IDs, not by byte-for-byte equality of LevelDB's internal files. The builder first compiles into a temporary directory, extracts and verifies the documents, then replaces the generated pack.
 
@@ -381,7 +353,7 @@ See the [changelog](CHANGELOG.md) and [release instructions](docs/RELEASING.md).
 
 - [PF2e Companion Compendia](https://github.com/TikaelSol/PF2e-Animal-Companions)
 - [PF2e Runesmith Assistant](https://github.com/ChasarooniZ/pf2e-runesmith-assistant)
-- Starfinder Tech Core: robot companions, customizations and familiar abilities are described in this module's local Item packs.
+- Starfinder Tech Core: robot companions and customizations are described in this module's local Item packs; SF2e 1.7.2+ familiar abilities come from the system pack, while the module retains the PF2e familiar pack.
 - [PF2e Familiar Ability Sources](https://github.com/foundryvtt/pf2e/tree/master/packs/familiar-abilities)
 
 English remains the source language of the catalogs and Item packs. Russian translations cover all 89 module-owned documents, including descriptions, support and maneuvers. Catalogs, source previews and newly applied Items use built-in localization without Babele. Enable Babele for Russian names and descriptions in native compendium browsing; ID-keyed files for both systems are included. See `LICENSE.txt` for legal notices and caveats. The archive does not itself establish permission to redistribute third-party content publicly.

@@ -102,7 +102,16 @@ export function sourceCustomizationSlots(actor, configuredRules = {}) {
   for (const entry of owned) {
     if (entry.kind === "droneUpgrade") {
       // Один слот от ступени и один от самой черты; повтор Superior Drone не даёт ещё слотов.
-      result[entry.grade] += 2;
+      const overridden =
+        Number(configuredRules[entry.slug]) > 0 ||
+        entry.items.some(
+          (item) =>
+            Number(
+              item.flags?.[SOURCE_FLAG]?.modificationSlots ??
+                item.getFlag?.(SOURCE_FLAG, "modificationSlots"),
+            ) > 0,
+        );
+      if (!overridden) result[entry.grade] += 2;
       if (GRADES.indexOf(entry.grade) > GRADES.indexOf(grade))
         grade = entry.grade;
     }

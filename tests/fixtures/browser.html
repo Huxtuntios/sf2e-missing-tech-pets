@@ -5,40 +5,80 @@
 <title>Tech Pets browser fixture</title>
 <link rel="stylesheet" href="/module.css">
 <style>
-body{font:16px system-ui;margin:24px;background:#f5f3ee;color:#242424}button,input,select{font:inherit}button{cursor:pointer;padding:6px 12px;margin:3px}label{display:block;margin:8px 0}section.fixture-dialog{background:white;padding:20px;border:1px solid #aaa;border-radius:8px;margin:20px auto;max-width:920px}footer{margin-top:16px}#notifications p{padding:8px;border:1px solid #aaa}details{margin:6px 0}.sfmtp-mod-row{display:flex;gap:12px}.sfmtp-familiar-list{max-height:420px;overflow:auto}
+:root{--color-border-light-primary:#888;--color-border-light-2:#bbb;--color-hover-bg:rgba(0,0,0,.06);--color-focus-outline:#5b8dd9;--color-text-primary:#242424;--color-text-secondary:#555;--color-bg:#fff}
+body{font:16px system-ui;margin:0;background:#f5f3ee;color:var(--color-text-primary)}button,input,select{font:inherit}button{cursor:pointer;padding:6px 12px;margin:3px}label{display:block;margin:8px 0}section.fixture-dialog{background:white;padding:20px;border:1px solid #aaa;border-radius:8px;margin:20px auto;max-width:920px}footer{margin-top:16px}#notifications p{padding:8px;border:1px solid #aaa}details{margin:6px 0}.sfmtp-mod-row{display:flex;gap:12px}
+#fixture-controls{padding:12px 16px;background:#fff;border-bottom:1px solid #aaa}#fixture-controls h1{font-size:20px;margin:0 0 8px}#fixture-controls p{margin:0 0 8px}#fixture-controls button,#fixture-controls select{margin-right:6px}
+body.fixture-run #fixture-controls{display:none}
+.dialog{position:fixed;inset:16px auto auto 16px;display:flex;flex-direction:column;background:var(--color-bg);color:var(--color-text-primary);border:1px solid #888;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.25);overflow:visible}
+.window-header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--color-border-light-primary);font-weight:600}
+.window-content{flex:1 1 auto;min-height:0;overflow:auto;padding:14px;overscroll-behavior:contain}
+.dialog-buttons{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-top:1px solid var(--color-border-light-primary);background:var(--color-bg)}
+#fixture-results{display:none}
 </style>
 </head>
 <body>
+<header id="fixture-controls">
 <h1>Tech Pets browser fixture</h1>
 <p>Mock Foundry documents; this page is not a live-world compatibility test.</p>
-<nav><button id="tools">Tools</button><button id="familiar">Familiar</button><button id="sources">Companion sources</button><button id="missing">Remove fixture packs</button><label>Language <select id="language"><option value="en">English</option><option value="ru">Русский</option></select></label></nav>
+<nav><button id="tools">Tools</button><button id="familiar">Familiar</button><button id="sources">Companion sources</button><button id="missing">Remove fixture packs</button><label>Language <select id="language"><option value="en">English</option><option value="ru">Русский</option></select></label><label>System <select id="system"><option value="sf2e">SF2e</option><option value="pf2e">PF2e</option></select></label></nav>
+</header>
 <div id="notifications" role="status"></div><main id="windows"></main>
+<script id="fixture-results" type="application/json"></script>
 <script type="module">
 const ID = "sf2e-missing-tech-pets";
+const params = new URLSearchParams(location.search);
+const fixtureSystem = params.get("system") === "pf2e" ? "pf2e" : "sf2e";
+const fixtureLanguage = params.get("lang") === "ru" ? "ru" : "en";
+const fixtureOpen = params.get("open") || "home";
+if (params.get("autorun") === "1") document.body.classList.add("fixture-run");
 const errors = [];
-window.addEventListener("error", event => errors.push(event.message));
-window.addEventListener("unhandledrejection", event => errors.push(String(event.reason)));
+const pendingFetches = new Set();
+const fixtureFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (...args) => { const promise = fixtureFetch(...args); pendingFetches.add(promise); promise.then(() => pendingFetches.delete(promise), () => pendingFetches.delete(promise)); return promise; };
+const publishFatal = error => { document.querySelector("#fixture-results").textContent = JSON.stringify({fatal:String(error?.stack ?? error),checks:[],failed:[]}); };
+window.addEventListener("error", event => { errors.push(event.message); publishFatal(event.error ?? event.message); });
+window.addEventListener("unhandledrejection", event => { errors.push(String(event.reason)); publishFatal(event.reason); });
 const clone = value => structuredClone(value);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 class Collection extends Map { get contents() { return [...this.values()]; } [Symbol.iterator]() { return this.values(); } find(fn) { return [...this.values()].find(fn); } filter(fn) { return [...this.values()].filter(fn); } map(fn) { return [...this.values()].map(fn); } }
 class FixtureDialogV2 {
-  constructor(options) { this.options = options; }
+  constructor(options) { this.options = options; this.rendered = false; }
   render() {
     this.element?.remove();
-    const section = document.createElement("section");
-    section.className = "fixture-dialog " + (this.options.classes ?? []).join(" ");
-    const heading = document.createElement("h2"); heading.textContent = this.options.window?.title ?? "Item"; section.append(heading);
-    const content = document.createElement("div"); content.innerHTML = this.options.content ?? ""; section.append(content);
-    const footer = document.createElement("footer");
+    const app = document.createElement("div");
+    app.className = "dialog " + (this.options.classes ?? []).join(" ");
+    const heading = document.createElement("header");
+    heading.className = "window-header";
+    const title = document.createElement("span");
+    title.textContent = this.options.window?.title ?? "Item";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "window-close";
+    close.setAttribute("aria-label", "Dismiss fixture window");
+    close.textContent = "×";
+    close.onclick = () => this.close();
+    heading.append(title, close);
+    const content = document.createElement("div");
+    content.className = "window-content " + (this.options.window?.contentClasses ?? []).join(" ");
+    content.innerHTML = this.options.content ?? "";
+    const footer = document.createElement("div");
+    footer.className = "dialog-buttons";
     for (const option of this.options.buttons ?? []) {
-      const button = document.createElement("button"); button.textContent = option.label; button.dataset.action = option.action;
+      const button = document.createElement("button"); button.type = "button"; button.textContent = option.label; button.dataset.action = option.action;
       button.addEventListener("click", () => Promise.resolve(option.callback?.(null, button, this)).catch(error => errors.push(String(error)))); footer.append(button);
     }
-    const close = document.createElement("button"); close.textContent = "Dismiss fixture window"; close.onclick = () => this.close(); footer.append(close);
-    section.append(footer); this.element = section; document.querySelector("#windows").append(section); this._onRender({}, {}); return this;
+    app.append(heading, content, footer);
+    const position = this.options.position ?? {};
+    if (typeof position.width === "number") app.style.width = position.width + "px";
+    if (typeof position.height === "number") app.style.height = position.height + "px";
+    this.element = app;
+    document.querySelector("#windows").append(app);
+    this.rendered = true;
+    this._onRender({}, {});
+    return this;
   }
   _onRender() {}
-  async close() { this.element?.remove(); }
+  async close() { this.element?.remove(); this.rendered = false; }
 }
 let serial = 0;
 class FixtureItem {
@@ -52,25 +92,36 @@ class FixtureItem {
   static create() { throw new Error("Source viewing must not create world Items"); }
 }
 class FixtureActor {
-  constructor(id,type="character") { this.id=id; this.name=id; this.type=type; this.isOwner=true; this.level=6; this.items=new Collection(); this.flags={}; this.ownership={default:0}; this.system={master:{id:null,ability:"int"},abilities:Object.fromEntries(["str","dex","con","int","wis","cha"].map(key=>[key,{mod:2}])),attributes:{familiarAbilities:{value:2}},details:{level:{value:6}}}; }
+  constructor(id,type="character") { this.id=id; this.name=id; this.type=type; this.isOwner=true; this.level=15; this.items=new Collection(); this.flags={}; this.ownership={default:0}; this.system={master:{id:null,ability:"int"},abilities:Object.fromEntries(["str","dex","con","int","wis","cha"].map(key=>[key,{mod:2}])),details:{level:{value:15}},attributes:{familiarAbilities:{value:2},hp:{max:20},ac:{value:18}}}; }
   getFlag(scope,key) { return this.flags[scope]?.[key]; }
   async setFlag(scope,key,value) { this.flags[scope] ??= {}; this.flags[scope][key]=clone(value); }
+  async unsetFlag(scope,key) { if (this.flags[scope]) delete this.flags[scope][key]; }
+  getStatistic() { return { dc: { value: 19 } }; }
   async update(changes) { for (const [path,value] of Object.entries(changes)) { const parts=path.split("."); let cursor=this; for(const key of parts.slice(0,-1))cursor=cursor[key]??={}; cursor[parts.at(-1)]=value; } }
   async createEmbeddedDocuments(type,sources) { return sources.map(source=>{ const item=new FixtureItem(source); this.items.set(item.id,item); return item; }); }
   async deleteEmbeddedDocuments(type,ids) { for (const id of ids)this.items.delete(id); }
 }
-const once=new Map(), hooks=new Map(), settings=new Map();
+const once=new Map(), hooks=new Map(), settings=new Map(), settingsMenus=new Map();
 globalThis.Hooks={once:(key,fn)=>once.set(key,fn),on:(key,fn)=>hooks.set(key,fn)};
 globalThis.foundry={applications:{api:{DialogV2:FixtureDialogV2},ux:{TextEditor:{implementation:{enrichHTML:async text=>text}}}},utils:{escapeHTML:esc,deepClone:clone,mergeObject:(base,value)=>({...clone(base),...clone(value)}),randomID:()=>String(++serial).padStart(16,"0"),getProperty:(object,key)=>key.split(".").reduce((value,part)=>value?.[part],object)}};
-globalThis.CONFIG={Item:{documentClass:FixtureItem}};
+globalThis.CONFIG={Item:{documentClass:FixtureItem},queries:{}};
 globalThis.ui={notifications:Object.fromEntries(["info","warn","error"].map(type=>[type,message=>{const p=document.createElement("p");p.dataset.type=type;p.textContent=message;document.querySelector("#notifications").append(p);}]))};
-const owner=new FixtureActor("Fixture owner"), familiar=new FixtureActor("Fixture familiar","familiar"); familiar.system.master.id=owner.id;
-globalThis.game={system:{id:"sf2e"},user:{id:"fixture-gm",isGM:true,character:owner},actors:new Collection([[owner.id,owner],[familiar.id,familiar]]),packs:new Collection(),modules:new Map([[ID,{path:""}],["pf2e-animal-companions",{active:false}]]),i18n:{lang:"en",translations:{},localize(key){return this.translations[key]??key;}},settings:{registerMenu(){},register(scope,key,options){settings.set(key,options.default);},get:(scope,key)=>settings.get(key),set:async(scope,key,value)=>settings.set(key,value)}};
+const owner=new FixtureActor("Fixture owner"), familiar=new FixtureActor("Fixture familiar","familiar"), robot=new FixtureActor("Fixture robot");
+familiar.system.master.id=owner.id;
+owner.system.abilities.int.mod=4;
+owner.flags[ID]={robot:{baseSlots:2,gradeLimit:"commercial",chassis:"Agile Chassis",chassisCatalogId:"agile-chassis",companionActorId:robot.id,modifications:[{id:"manual-mod",name:"Manual mod",manual:true,cost:1}],familiarAbilities:[]},devices:{mines:{prepared:2,deployed:[]},turret:{hp:20,deployed:false,array:"laser"},drone:{commandActions:1},arrays:[]}};
+robot.flags[ID]={robot:{ownerActorId:owner.id}};
+if (fixtureOpen === "exocortex") {
+  owner.items.set("mechanic-class",new FixtureItem({name:"Mechanic",type:"class",system:{slug:"mechanic"}}));
+  for (const slug of ["drone","mine","turret","expansive-array"]) owner.items.set(slug,new FixtureItem({name:slug,type:"feat",system:{slug,traits:{otherTags:["mechanic-exocortex"]}}}));
+}
+globalThis.game={system:{id:fixtureSystem},user:{id:"fixture-gm",isGM:true,character:owner},actors:new Collection([[owner.id,owner],[familiar.id,familiar],[robot.id,robot]]),packs:new Collection(),modules:new Map([[ID,{path:""}],["pf2e-animal-companions",{active:false}]]),i18n:{lang:fixtureLanguage,translations:{},localize(key){return key.split(".").reduce((value,part)=>value?.[part],this.translations)??key;}},settings:{registerMenu(scope,key,options){settingsMenus.set(key,options);},register(scope,key,options){settings.set(key,options.default);},get:(scope,key)=>settings.get(key),set:async(scope,key,value)=>settings.set(key,value)}};
 const factories=await import("/scripts/item-sources.mjs"), customFactory=await import("/scripts/customization-sources.mjs"), familiarFactory=await import("/scripts/familiar-sources.mjs");
 const catalogs={};
 for(const [name,builder] of [["robot-chassis",factories.buildChassisSource],["robot-customizations",customFactory.buildCustomizationSource],["familiar-abilities",familiarFactory.buildFamiliarSource]]) {
   const catalog=await (await fetch(`/data/${name}.json`)).json();catalogs[name]=catalog.entries;
-  const collection=ID+"."+name; const items=catalog.entries.map(entry=>new FixtureItem(builder(entry),collection));
+  if (name === "familiar-abilities" && fixtureSystem === "sf2e") continue;
+  const collection=ID+"."+name; const items=catalog.entries.map(entry=>new FixtureItem(builder(entry,fixtureSystem),collection));
   game.packs.set(collection,{collection,documentName:"Item",metadata:{system:"sf2e"},getIndex:async()=>items.map(item=>({_id:item.id,type:item.type,name:item.name,system:{slug:item.system.slug}})),getDocument:async id=>items.find(item=>item.id===id),render:()=>items[0].sheet.render(true)});
 }
 await import("/scripts/main.mjs");
@@ -78,12 +129,156 @@ await once.get("init")?.(); await once.get("ready")?.();
 const {initializeLocalization}=await import("/scripts/i18n.mjs");
 const {openCompanionSources}=await import("/scripts/companion-sources-ui.mjs");
 const run=fn=>Promise.resolve(fn()).catch(error=>errors.push(String(error)));
-document.querySelector("#tools").onclick=()=>run(()=>game.modules.get(ID).api.open(owner));
+const settle=()=>new Promise(resolve=>setTimeout(resolve,30));
+const waitFor=async selector=>{for(let attempt=0;attempt<100;attempt++){if(document.querySelector(selector))return true;await new Promise(resolve=>setTimeout(resolve,10));}return false;};
+document.querySelector("#tools").onclick=()=>run(()=>new (settingsMenus.get("tools").type)().render(true));
 document.querySelector("#familiar").onclick=()=>run(()=>game.modules.get(ID).api.openFamiliar(owner));
 document.querySelector("#sources").onclick=()=>run(()=>openCompanionSources(owner));
 document.querySelector("#missing").onclick=()=>{game.packs.clear();document.querySelector("#notifications").textContent="Fixture packs removed; source viewing now uses temporary Items.";};
-document.querySelector("#language").onchange=event=>run(async()=>{game.i18n.lang=event.target.value;await initializeLocalization();for(const node of document.querySelectorAll(".fixture-dialog"))node.remove();await game.modules.get(ID).api.openFamiliar(owner);});
-window.fixture={ready:true,errors,owner,familiar,game,catalogs};
+document.querySelector("#language").value=fixtureLanguage;
+document.querySelector("#system").value=fixtureSystem;
+document.querySelector("#language").onchange=event=>run(async()=>{game.i18n.lang=event.target.value;await initializeLocalization();for(const node of document.querySelectorAll(".dialog"))node.remove();await game.modules.get(ID).api.openFamiliar(owner);});
+document.querySelector("#system").onchange=event=>{location.search=`?system=${event.target.value}&lang=${game.i18n.lang}&open=${fixtureOpen}`;};
+async function openFixture() {
+  if (fixtureOpen === "familiar") await game.modules.get(ID).api.openFamiliar(owner);
+  else if (fixtureOpen === "sources") await openCompanionSources(owner);
+  else if (fixtureOpen === "exocortex") await game.modules.get(ID).api.openExocortex(owner);
+  else if (fixtureOpen === "tools") new (settingsMenus.get("tools").type)().render(true);
+  else {
+    await game.modules.get(ID).api.open(owner);
+    if (fixtureOpen === "catalog") {
+      document.querySelector('[data-open-catalog="robot-customizations"]')?.click();
+      await Promise.allSettled([...pendingFetches]);
+      await waitFor('[name="sfmtp-catalog-query"]');
+      await settle();
+    }
+  }
+  await settle();
+}
+const measure = element => element ? {clientHeight:element.clientHeight,scrollHeight:element.scrollHeight,clientWidth:element.clientWidth,scrollWidth:element.scrollWidth,overflowY:getComputedStyle(element).overflowY} : null;
+function scrollOwners(app) {
+  return [app,...app.querySelectorAll("*")].filter(element=>{
+    const style=getComputedStyle(element);
+    return ["auto","scroll"].includes(style.overflowY) && element.scrollHeight>element.clientHeight+1;
+  }).map(element=>element.className || element.tagName.toLowerCase());
+}
+function accessibleName(element) {
+  const label = element.labels?.[0];
+  return element.getAttribute("aria-label") || element.getAttribute("aria-labelledby") || label?.textContent?.trim() || "";
+}
+async function runToolsUiTests() {
+  const checks=[];
+  const check=(name,ok,details=null)=>checks.push({name,ok:Boolean(ok),details});
+  const app=[...document.querySelectorAll(".sfmtp-dialog")].at(-1);
+  check("dialog rendered",app);
+  if (!app) return checks;
+  const content=app.querySelector(".window-content");
+  const wrapper=app.querySelector(".sfmtp-window");
+  const buttons=app.querySelector(".dialog-buttons");
+  const rect=app.getBoundingClientRect();
+  check("native DialogV2 content owns sfmtp-window",content?.classList.contains("sfmtp-window") && app.querySelectorAll(".sfmtp-window").length===1);
+  check("one intentional vertical scroll owner",scrollOwners(app).length<=1,scrollOwners(app));
+  check("dialog fits viewport width",rect.left>=0 && rect.right<=innerWidth+1,{left:rect.left,right:rect.right,viewport:innerWidth});
+  check("dialog fits viewport height",rect.top>=0 && rect.bottom<=innerHeight+1,{top:rect.top,bottom:rect.bottom,viewport:innerHeight});
+  check("no horizontal document overflow",document.documentElement.scrollWidth<=innerWidth+1,{scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth});
+  check("footer actions stay inside viewport",buttons && buttons.getBoundingClientRect().bottom<=innerHeight+1);
+  check("no raw localization keys",!/SFMTP\.[A-Za-z]/.test(app.textContent));
+  check("all inputs have accessible names",[...app.querySelectorAll("input,select,textarea")].every(accessibleName),[...app.querySelectorAll("input,select,textarea")].filter(element=>!accessibleName(element)).map(element=>({tag:element.tagName,name:element.name,type:element.type,html:element.outerHTML.slice(0,240)})));
+  check("all buttons have accessible names",[...app.querySelectorAll("button")].every(element=>element.textContent.trim()||element.getAttribute("aria-label")));
+  const overflowingActions=[...app.querySelectorAll(".sfmtp-action-row button")].filter(element=>element.scrollWidth>element.clientWidth+1).map(element=>({text:element.textContent.trim(),clientWidth:element.clientWidth,scrollWidth:element.scrollWidth}));
+  const spilledActions=[...app.querySelectorAll(".sfmtp-action-row button")].flatMap(element=>{const box=element.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(element);const text=range.getBoundingClientRect();return text.right>box.right+1||text.left<box.left-1?[{text:element.textContent.trim(),button:{left:box.left,right:box.right},textBox:{left:text.left,right:text.right}}]:[];});
+  check("action labels stay within buttons",overflowingActions.length===0 && spilledActions.length===0,{overflowingActions,spilledActions});
+  const baselineSelectors={".sfmtp-dialog":measure(app),".window-content":measure(content),".sfmtp-window":measure(wrapper),".sfmtp-familiar-list":measure(app.querySelector(".sfmtp-familiar-list"))};
+  check("scroll evidence captured",Object.values(baselineSelectors).some(Boolean),baselineSelectors);
+  const row=app.querySelector(".sfmtp-row");
+  if (row) {
+    const original=getComputedStyle(row).borderBottomColor;
+    document.documentElement.style.setProperty("--color-border-light-2","rgb(255, 0, 0)");
+    const red=getComputedStyle(row).borderBottomColor;
+    document.documentElement.style.setProperty("--color-border-light-2","rgb(0, 0, 255)");
+    const blue=getComputedStyle(row).borderBottomColor;
+    document.documentElement.style.setProperty("--color-border-light-2",original);
+    check("row color follows Foundry theme token",red!==blue,{red,blue});
+  }
+  const required = {
+    home:["[data-sync-automation]","[data-companion-sources]",'[data-open-catalog="robot-customizations"]','[data-open-catalog="robot-chassis"]',"[data-add-mod]","[data-remove-mod]","[name='sfmtp-owner']","[name='sfmtp-companion-actor']"],
+    familiar:["[data-familiar-link]","[data-familiar-create]","[data-familiar-sheet]","[data-companion-sources]"],
+    sources:["[data-source-open]","[data-source-save]","[data-pet-save]","[name='pet-ability']"],
+    exocortex:['[data-exo-operation="drone-command"]','[data-exo-operation="mine-place"]','[data-exo-operation="turret-array"]',"[data-exo-install]","[data-exo-source]","[data-exo-chat]"],
+    catalog:['[name="sfmtp-catalog-query"]',"[data-source-index]","[data-select-index]"],
+    tools:["[data-sfmtp-actor]"]
+  }[fixtureOpen] ?? [];
+  for (const selector of required) check(`retained action ${selector}`,app.querySelector(selector));
+  if (fixtureOpen === "home") {
+    check("primary section present",app.querySelector('[data-sfmtp-section="primary"]'));
+    check("configuration section present",app.querySelector('[data-sfmtp-section="configuration"]'));
+    check("reference section present",app.querySelector('[data-sfmtp-section="reference"]'));
+    check("reference tools use progressive disclosure",app.querySelectorAll('[data-sfmtp-section="reference"] details').length>0);
+    check("all companion pack tools retained",app.querySelectorAll(".sfmtp-pack").length===11,app.querySelectorAll(".sfmtp-pack").length);
+    if (fixtureSystem === "sf2e") {
+      check("SF2e home opens native familiar manager",app.querySelector("[data-open-familiar]"));
+      check("SF2e home has no duplicate local familiar catalog",!app.querySelector('[data-open-catalog="familiar-abilities"]'));
+      check("SF2e home has no duplicate familiar search",!app.querySelector("[data-search-familiar]"));
+    } else {
+      check("PF2e home retains local familiar editor",app.querySelector('[data-open-catalog="familiar-abilities"]'));
+      check("PF2e home retains familiar search",app.querySelector("[data-search-familiar]"));
+    }
+    for (const details of app.querySelectorAll("details")) {
+      const before=details.open; details.querySelector("summary").click(); check("disclosure toggles by click",details.open!==before); details.querySelector("summary").click();
+    }
+  }
+  if (fixtureOpen === "familiar") {
+    const selections=app.querySelectorAll('[name="familiar-selection"]');
+    const list=app.querySelector(".sfmtp-familiar-list");
+    if (fixtureSystem === "sf2e") {
+      check("native SF2e manager has no local ability editor",selections.length===0 && !list);
+      check("native SF2e manager keeps primary actions",required.every(selector=>app.querySelector(selector)));
+    } else {
+      check("PF2e manager retains 38-ability editor",selections.length===38,selections.length);
+      check("familiar list is not a nested scroller",list && !["auto","scroll"].includes(getComputedStyle(list).overflowY) && list.scrollHeight<=list.clientHeight+1,measure(list));
+      const search=app.querySelector('[name="familiar-query"]');
+      const sample=app.querySelector("[data-familiar-row]");
+      const term=sample?.dataset.familiarRow ?? "skilled";
+      search.value=term; search.dispatchEvent(new Event("input",{bubbles:true}));
+      const visible=[...app.querySelectorAll("[data-familiar-row]")].filter(row=>!row.hidden);
+      check("familiar search filters real rows",visible.length>0 && visible.length<38,{term,visible:visible.map(row=>row.dataset.familiarRow)});
+      search.value=""; search.dispatchEvent(new Event("input",{bubbles:true}));
+      const header=app.querySelector(".sfmtp-row-header");
+      header.focus(); header.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+      check("Enter expands ability row",header.getAttribute("aria-expanded")==="true" && !header.nextElementSibling.hidden);
+      header.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true}));
+      check("Space collapses ability row",header.getAttribute("aria-expanded")==="false" && header.nextElementSibling.hidden);
+      const checkbox=app.querySelector('[name="familiar-selection"][type="checkbox"]');
+      checkbox.click();
+      check("nested control does not toggle row",header.getAttribute("aria-expanded")==="false");
+    }
+  }
+  if (fixtureOpen === "exocortex") check("long rules are progressive reference content",app.querySelectorAll("details.sfmtp-reference").length>=3);
+  if (fixtureOpen === "catalog") {
+    const list=app.querySelector(".sfmtp-catalog-list");
+    check("catalog list is not a nested scroller",list && !["auto","scroll"].includes(getComputedStyle(list).overflowY) && list.scrollHeight<=list.clientHeight+1,measure(list));
+    const search=app.querySelector('[name="sfmtp-catalog-query"]');
+    if (!search) {
+      check("catalog search opened",false,{title:app.querySelector(".window-header")?.textContent,errors,notifications:document.querySelector("#notifications")?.textContent});
+      check("no fixture JavaScript errors",errors.length===0,errors);
+      return checks;
+    }
+    const before=app.querySelectorAll("[data-sfmtp-row]").length;
+    search.value="aquatic"; search.dispatchEvent(new Event("input",{bubbles:true}));
+    const after=app.querySelectorAll("[data-sfmtp-row]").length;
+    check("catalog search filters real rows",after>0 && after<before,{before,after});
+  }
+  check("no fixture JavaScript errors",errors.length===0,errors);
+  return checks;
+}
+await openFixture();
+window.fixture={ready:true,errors,owner,familiar,robot,game,catalogs,runToolsUiTests,openTools:()=>new (settingsMenus.get("tools").type)().render(true)};
+if (params.get("autorun") === "1") {
+  const checks=await runToolsUiTests();
+  const failed=checks.filter(check=>!check.ok);
+  document.querySelector("#fixture-results").textContent=JSON.stringify({system:fixtureSystem,language:fixtureLanguage,open:fixtureOpen,viewport:{width:innerWidth,height:innerHeight},checks,failed});
+  document.title=failed.length ? `FAIL ${failed.length}` : `PASS ${checks.length}`;
+}
 </script>
 </body>
 </html>

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { catalogDocument, openCatalogSource } from "../scripts/catalog-sources.mjs";
 
 const custom = JSON.parse(await readFile(new URL("../data/robot-customizations.json", import.meta.url), "utf8"));
+const familiar = JSON.parse(await readFile(new URL("../data/familiar-abilities.json", import.meta.url), "utf8"));
 const entry = custom.entries[0];
 let rendered;
 class TemporaryItem {
@@ -43,6 +44,22 @@ for (const system of ["sf2e", "pf2e"]) {
     assert.equal(rendered.open, true);
   });
 }
+test("SF2e familiar source opens the exact native compendium document without a copy", async () => {
+  setup("sf2e");
+  const document = new TemporaryItem({ name: "Native Flier", type: "action", system: { slug: "flier" } });
+  let requested;
+  globalThis.fromUuid = async (uuid) => {
+    requested = uuid;
+    return document;
+  };
+  const familiarEntry = familiar.entries.find((item) => item.id === "flier");
+  assert.equal(await catalogDocument("familiar-abilities", familiarEntry), document);
+  await openCatalogSource("familiar-abilities", familiarEntry);
+  assert.equal(requested, "Compendium.sf2e.familiar-abilities.Item.ZHSzNt3NxkXbj1mI");
+  assert.deepEqual(rendered, { open: true, document });
+  assert.equal(game.packs.size, 0);
+});
+
 test("A similar name or incorrect document type never substitutes a different catalog source", async () => {
   setup();
   let calls = 0;

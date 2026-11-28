@@ -153,6 +153,56 @@ test("Нативные UUID существуют в снимке SF2e 1.6.0; в�
   ];
   assert.deepEqual(exocortexVariants(owner), []);
 });
+test("Выбор Drone в Exocortex архетипа сохраняет два слота без отдельного granted Item", () => {
+  const owner = new Actor("owner", [], 2, 3, false);
+  owner.items.push({
+    type: "feat",
+    name: "Exocortex",
+    system: {
+      slug: "exocortex",
+      rules: [
+        {
+          key: "ChoiceSet",
+          flag: "exocortex",
+          selection: NATIVE_EXOCORTEX.drone,
+        },
+      ],
+    },
+    flags: {
+      core: { sourceId: NATIVE_EXOCORTEX.exocortex },
+      sf2e: { rulesSelections: { exocortex: NATIVE_EXOCORTEX.drone } },
+    },
+  });
+  const drone = new Actor("robot", [], 1, 0, false);
+  owner.flags[ID] = { robot: { companionActorId: drone.id } };
+  drone.flags[ID] = { robot: { ownerActorId: owner.id } };
+  game.actors.set(owner.id, owner);
+  game.actors.set(drone.id, drone);
+  assert.deepEqual(exocortexVariants(owner), ["drone"]);
+  assert.equal(droneCommercialSlots(owner), 2);
+});
+
+test("Exocortex fallback читает rule.selection для Drone, Mine и Turret", () => {
+  for (const variant of ["drone", "mine", "turret"]) {
+    const owner = new Actor("owner", [], 2, 3, false);
+    owner.items.push({
+      type: "feat",
+      system: {
+        slug: "exocortex",
+        rules: [
+          {
+            key: "ChoiceSet",
+            flag: "exocortex",
+            selection: NATIVE_EXOCORTEX[variant],
+          },
+        ],
+      },
+      flags: { core: { sourceId: NATIVE_EXOCORTEX.exocortex } },
+    });
+    assert.deepEqual(exocortexVariants(owner), [variant]);
+  }
+});
+
 test("Механик и архетип различаются; совпадение отображаемого имени не даёт доступ", () => {
   assert.equal(isMechanic(new Actor()), true);
   assert.equal(isMechanic(new Actor("a", [], 15, 3, false)), true);

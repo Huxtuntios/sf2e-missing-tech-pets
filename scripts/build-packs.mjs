@@ -69,6 +69,7 @@ if (catalog.entries.length !== 5)
 for (const { system, definition } of ["sf2e", "pf2e"].flatMap((system) =>
   definitions.map((definition) => ({ system, definition })),
 )) {
+  if (system === "sf2e" && definition.name === "familiar-abilities") continue;
   const { prefix, builder, entries = catalog.entries } = definition;
   const name = ownPackName(definition.name, system);
   const sourceDir = path.join(root, "packs/src", name);
@@ -152,3 +153,157 @@ for (const { system, definition } of ["sf2e", "pf2e"].flatMap((system) =>
   await rename(staged, destination);
   console.log(`${name}: ${items.length} предметов; JSON, NeDB и LevelDB`);
 }
+
+const GUIDE_SECTIONS = 11;
+const guideId = (value) =>
+  createHash("sha256")
+    .update(`sf2e-missing-tech-pets:guide:${value}`)
+    .digest("hex")
+    .slice(0, 16);
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+const guideInline = (value) =>
+  escapeHtml(value)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/`(.+?)`/g, "<code>$1</code>");
+function guideHtml(markdown) {
+  const output = [];
+  let list = null;
+  for (const line of markdown.split("\n")) {
+    const item = /^\s*(?:-|\d+\.) (.*)$/.exec(line);
+    if (item) {
+      const tag = line.trimStart().startsWith("-") ? "ul" : "ol";
+      if (list !== tag) {
+        if (list) output.push(`</${list}>`);
+        output.push(`<${tag}>`);
+        list = tag;
+      }
+      output.push(`<li>${guideInline(item[1])}</li>`);
+      continue;
+    }
+    if (list) {
+      output.push(`</${list}>`);
+      list = null;
+    }
+    const heading = /^### (.*)$/.exec(line);
+    if (heading) {
+      output.push(`<h3>${guideInline(heading[1])}</h3>`);
+      continue;
+    }
+    if (line.trim()) output.push(`<p>${guideInline(line)}</p>`);
+  }
+  if (list) output.push(`</${list}>`);
+  return output.join("");
+}
+async function guideSource(language) {
+  const markdown = await readFile(
+    path.join(root, "docs", `guide-${language}.md`),
+    "utf8",
+  );
+  const sections = markdown
+    .split("\n")
+    .filter((line) => !line.startsWith("# "))
+    .join("\n")
+    .split(/^## /m)
+    .filter((section) => section.trim())
+    .map((section) => {
+      const [heading, ...body] = section.split("\n");
+      return { name: heading.trim(), body: body.join("\n") };
+    });
+  if (sections.length !== GUIDE_SECTIONS)
+    throw new Error(`В гайде ${language} должно быть ${GUIDE_SECTIONS} разделов`);
+  if (new Set(sections.map((section) => section.name)).size !== sections.length)
+    throw new Error(`Повторяющиеся заголовки гайда ${language}`);
+  const id = guideId(language);
+  return {
+    _id: id,
+    name: language === "en" ? "User Guide (EN)" : "Руководство (RU)",
+    folder: null,
+    sort: language === "en" ? 0 : 100,
+    ownership: { default: 0 },
+    flags: {},
+    categories: [],
+    pages: sections.map((section, index) => ({
+      _id: guideId(`${language}:page:${index + 1}`),
+      name: section.name,
+      type: "text",
+      title: { show: true, level: 1 },
+      text: { format: 1, content: guideHtml(section.body) },
+      sort: (index + 1) * 100,
+      ownership: { default: -1 },
+      flags: {},
+    })),
+  };
+}
+function withoutCompilerKeys(value) {
+  if (Array.isArray(value)) return value.map(withoutCompilerKeys);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => key !== "_key")
+        .map(([key, entry]) => [key, withoutCompilerKeys(entry)]),
+    );
+  return value;
+}
+const guideDocuments = [
+  await guideSource("en"),
+  await guideSource("ru"),
+];
+if (new Set(guideDocuments.map((document) => document._id)).size !== 2)
+  throw new Error("Повторяющиеся ID гайда");
+const guideSourceDir = path.join(root, "packs/src/guide");
+await mkdir(guideSourceDir, { recursive: true });
+for (const document of guideDocuments)
+  await writeFile(
+    path.join(guideSourceDir, `user-guide-${document.name === "User Guide (EN)" ? "en" : "ru"}.json`),
+    JSON.stringify(document, null, 2) + "\n",
+  );
+await writeFile(
+  path.join(root, "packs/guide.db"),
+  guideDocuments.map((document) => JSON.stringify(document)).join("\n") + "\n",
+);
+const guideCompilerSources = path.join(temporary, "guide-input");
+await mkdir(guideCompilerSources);
+for (const document of guideDocuments)
+  await writeFile(
+    path.join(guideCompilerSources, `${document._id}.json`),
+    JSON.stringify({
+      ...document,
+      _key: `!journal!${document._id}`,
+      pages: document.pages.map((page) => ({
+        ...page,
+        _key: `!journal.pages!${document._id}.${page._id}`,
+      })),
+    }),
+  );
+const guideStaged = path.join(temporary, "guide");
+await compilePack(guideCompilerSources, guideStaged, { log: false });
+const guideVerification = path.join(temporary, "guide-verification");
+await extractPack(guideStaged, guideVerification, { log: false });
+const guideExtracted = (await readdir(guideVerification)).filter((file) =>
+  file.endsWith(".json"),
+);
+if (guideExtracted.length !== guideDocuments.length)
+  throw new Error("Пустой или неполный LevelDB гайда");
+for (const file of guideExtracted) {
+  const document = JSON.parse(
+    await readFile(path.join(guideVerification, file), "utf8"),
+  );
+  const expected = guideDocuments.find((entry) => entry._id === document._id);
+  if (
+    !expected ||
+    JSON.stringify(withoutCompilerKeys(document)) !== JSON.stringify(expected)
+  )
+    throw new Error(`Не совпал документ гайда: ${document._id}`);
+}
+const guideDestination = path.join(root, "packs/guide");
+if (await stat(guideDestination).catch(() => null))
+  await rename(guideDestination, path.join(temporary, "guide-previous"));
+await rename(guideStaged, guideDestination);
+console.log(
+  `guide: ${guideDocuments.length} журналов, ${guideDocuments.reduce((total, document) => total + document.pages.length, 0)} страниц; JSON, NeDB и LevelDB`,
+);
