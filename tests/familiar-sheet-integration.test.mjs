@@ -147,3 +147,46 @@ test("Robot repeatable counter exposes the technical allocation maximum", async 
     new RegExp(`<input type="number"[^>]*max="1000"[^>]*data-sfmtp-id="${repeatable.id}"`),
   );
 });
+
+test("Nonstandard-grade robot entry stays selectable and shows the warning label", async () => {
+  const appended = [];
+  const actor = {
+    id: "robot",
+    type: "character",
+    isOwner: true,
+    items: new Collection([
+      ["chassis", { type: "ancestry", flags: { "sf2e-missing-tech-pets": { chassisId: "tank" } } }],
+    ]),
+  };
+  const target = { append: (panel) => appended.push(panel) };
+  const root = {
+    contains: (node) => node === target,
+    querySelector: (selector) => selector === 'section[data-tab="feats"]' ? target : null,
+    querySelectorAll: () => [],
+  };
+  globalThis.game = {
+    system: { id: "pf2e" },
+    actors: new Collection([[actor.id, actor]]),
+    modules: new Map(),
+    i18n: { lang: "en", localize: (key) => key },
+  };
+  globalThis.document = { createElement: () => panelElement() };
+  globalThis.ui = { notifications: { info() {}, warn() {}, error() {} } };
+  const data = { modifications: [], gradeLimit: "commercial" };
+  registerSheetIntegration({
+    loadCatalog: async () => ({ entries: robotCatalog }),
+    getRobotData: () => data,
+    robotSummary: () => ({ used: 0, total: 0 }),
+    saveModifications: async () => {},
+  });
+  await hooks.get("renderActorSheetPF2e")({ actor }, root);
+  const high = robotCatalog.find((entry) => entry.grade === "superior" && !entry.repeatable);
+  const row = appended[0].innerHTML.match(
+    new RegExp(`data-sfmtp-row="${high.id}"[\\s\\S]*?(?=data-sfmtp-row=|$)`),
+  )?.[0];
+  assert.ok(row);
+  assert.match(row, /InlineGradeLocked/);
+  const control = row.match(new RegExp(`<input[^>]*data-sfmtp-id="${high.id}"[^>]*>`))?.[0];
+  assert.ok(control);
+  assert.doesNotMatch(control, /disabled/);
+});

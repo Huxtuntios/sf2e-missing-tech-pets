@@ -16,7 +16,7 @@ Release candidate prepared on 2026-11-28. This document does not claim a publish
 | Command | Result |
 | --- | --- |
 | `npm run check` | PASS — 235 JSON files, 62 ES modules, 431 matching EN/RU keys |
-| `npm test` | PASS — 426/426 |
+| `npm test` | PASS — 427/427 |
 | `npm run package` | PASS — 14 LevelDB packs, 200 game sources + 2 guide sources |
 | `npm run verify:release -- dist v1.9.1` | PASS — manifest, checksums, ZIP integrity, runtime files, packs, guide and localization |
 | `python -m zipfile -t dist/module.zip` | PASS — archive integrity |
@@ -39,11 +39,12 @@ Confirmed live fixes include the negative `skipped` count, initial chassis Choic
 
 ## CodeRabbit review
 
-Three inline findings were confirmed and fixed with regression tests:
+Three initial inline findings and one repeat-review finding were confirmed and fixed with regression tests:
 
 - Legacy familiar import now matches `data-sfmtp-id` and fills numeric repeatable counts instead of leaving them at zero.
 - Familiar save quantity-validation errors now reach the existing notification handler.
 - Repeatable robot customization counts have a technical allocation ceiling of 1000, mirrored in the numeric input. The previous gameplay cap of 50 is not restored; counts such as 60 remain valid.
+- Nonstandard-grade robot entries remain selectable and show the warning label instead of being disabled; ownership and familiar locks remain enforced.
 
 The legacy familiar inventory concern is retained as an intentional manual-review boundary, not a new automatic migration feature. The rollback concern is documented explicitly: restore the module and matching world snapshot together; module-only rollback is unsupported with normalized device fingerprints.
 
@@ -94,4 +95,4 @@ Preparing files, pushing a branch, opening a PR or receiving review does not mak
 
 ## Кратко по-русски
 
-1.9.1 переводит SF2e-фамильяров на нативные документы 1.7.2 и повышает минимальную версию SF2e до 1.7.2 без fallback-пака, сохраняет PF2e-пак и Dailies, делает проверки слотов/ступени/требований предупреждениями без блокировки сохранённого выбора, исправляет подсчёт трёх коммерческих слотов Mechanic Archetype и добавляет реальные актёры мин/турели. Tools используют одну область прокрутки; добавлен двуязычный гайд. Автоматические проверки: 426/426 теста, 235 JSON, 62 ES modules, 431 EN/RU-ключей, 14 LevelDB-паков и 202 исходника. Live-матрица Foundry 14.371 / SF2e 1.7.2: 81 PASS и 4 BLOCKED (PF2e familiar, Anachronism, Dailies, боевой MAP Strike). Старые embedded Items и пользовательские данные не удаляются; массовой миграции нет. PR, push и локальный ZIP не означают публикацию.
+1.9.1 переводит SF2e-фамильяров на нативные документы 1.7.2 и повышает минимальную версию SF2e до 1.7.2 без fallback-пака, сохраняет PF2e-пак и Dailies, делает проверки слотов/ступени/требований предупреждениями без блокировки сохранённого выбора, исправляет подсчёт трёх коммерческих слотов Mechanic Archetype и добавляет реальные актёры мин/турели. Tools используют одну область прокрутки; добавлен двуязычный гайд. Автоматические проверки: 427/427 теста, 235 JSON, 62 ES modules, 431 EN/RU-ключей, 14 LevelDB-паков и 202 исходника. Live-матрица Foundry 14.371 / SF2e 1.7.2: 81 PASS и 4 BLOCKED (PF2e familiar, Anachronism, Dailies, боевой MAP Strike). Старые embedded Items и пользовательские данные не удаляются; массовой миграции нет. PR, push и локальный ZIP не означают публикацию.

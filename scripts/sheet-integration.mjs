@@ -243,10 +243,7 @@ export function registerSheetIntegration(services) {
           const locked = familiar
             ? !entry.repeatable && protectedSlugs.has(entry.id)
             : (grades[entry.grade] ?? 0) > (grades[data.gradeLimit] ?? 0);
-          const disabled =
-            !owned ||
-            (familiar && locked) ||
-            (!familiar && locked && !oldCount);
+          const disabled = !owned || (familiar && locked);
           const numeric = entry.repeatable || (!familiar && oldCount > 1);
           const minimum = familiar ? (protectedCounts.get(entry.id) ?? 0) : 0;
           const maximum = numeric && !entry.repeatable
