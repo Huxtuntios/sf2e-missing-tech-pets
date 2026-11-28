@@ -139,6 +139,7 @@ function setup() {
 }
 const rejectsKey = (promise, key) => assert.rejects(promise, new RegExp(key));
 test("UI-счётчики повторяемых способностей преобразуются в список без потери копий", () => {
+  setup();
   const convert = familiarServices.familiarSelectionIds;
   assert.equal(typeof convert, "function");
   assert.deepEqual(
@@ -159,6 +160,13 @@ test("UI-счётчики повторяемых способностей пре
       [{ type: "number", value: "2", dataset: { sfmtpId: "skilled" } }],
       1,
     ),
+  );
+  assert.throws(() =>
+    convert(
+      [{ type: "number", value: "1001", dataset: { sfmtpId: "skilled" } }],
+      2000,
+    ),
+    /FamiliarWorkLimit/,
   );
 });
 test("38 полных PF2e Action Items с неизменяемыми уникальными ID и источниками", () => {
@@ -406,6 +414,19 @@ test("Уменьшение repeatable count не обновляет уже уд�
     upgraded: 0,
   });
   assert.deepEqual([...familiar.items.keys()], [retained.id]);
+});
+
+test("Familiar sync enforces the operational budget before creating an Item batch", async () => {
+  const { owner, familiar } = setup();
+  owner.system.attributes.familiarAbilities.value = 2000;
+  familiar.createEmbeddedDocuments = async () => {
+    throw new Error("oversized batch created");
+  };
+  await rejectsKey(
+    syncFamiliarAbilities(owner, familiar, Array(1001).fill("skilled")),
+    "FamiliarWorkLimit",
+  );
+  assert.equal(familiar.writes.created, 0);
 });
 
 test("Врождённая повторяемая способность учитывается отдельно от управляемых копий", async () => {

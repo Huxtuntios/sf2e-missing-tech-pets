@@ -7,6 +7,8 @@ import { MODULE_ID } from "./item-sources.mjs";
 import { buildFamiliarSource } from "./familiar-sources.mjs";
 import { choiceVariants, preserveRuleChoices } from "./choice-variants.mjs";
 const queues = new Map();
+// Технический бюджет операций, независимый от игрового allowance.
+export const MAX_FAMILIAR_ABILITY_COPIES = 1000;
 
 const fail = (key) => {
   throw new Error(t(key));
@@ -21,9 +23,13 @@ export function familiarSelectionIds(controls, maximum = Infinity) {
       if (!Number.isSafeInteger(count) || count < 0 || typeof id !== "string")
         fail("FamiliarSelectionInvalid");
       if (count > maximum) fail("FamiliarLimit");
+      if (selected.length + count > MAX_FAMILIAR_ABILITY_COPIES)
+        fail("FamiliarWorkLimit");
       for (let index = 0; index < count; index++) selected.push(id);
     } else if (input.checked) {
       if (typeof id !== "string") fail("FamiliarSelectionInvalid");
+      if (selected.length >= MAX_FAMILIAR_ABILITY_COPIES)
+        fail("FamiliarWorkLimit");
       selected.push(id);
     }
   }
@@ -246,6 +252,8 @@ async function syncNow(owner, familiar, selectedIds) {
     selectedIds.some((id) => typeof id !== "string")
   )
     fail("FamiliarSelectionInvalid");
+  if (selectedIds.length > MAX_FAMILIAR_ABILITY_COPIES)
+    fail("FamiliarWorkLimit");
   const catalog = await familiarCatalog();
   const catalogById = new Map(catalog.map((entry) => [entry.id, entry]));
   const selectedCounts = new Map();
@@ -270,6 +278,8 @@ async function syncNow(owner, familiar, selectedIds) {
     const manageable = Math.max(0, desired - (protectedCounts.get(id) ?? 0));
     for (let index = 0; index < manageable; index++) entries.push(entry);
   }
+  if (protectedItems.length + entries.length > MAX_FAMILIAR_ABILITY_COPIES)
+    fail("FamiliarWorkLimit");
   validateFamiliarSelection(entries, owner, familiar, protectedItems, catalog);
   const desiredCounts = new Map();
   for (const entry of entries)

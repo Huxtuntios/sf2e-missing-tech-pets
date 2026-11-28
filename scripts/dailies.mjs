@@ -12,6 +12,7 @@ import {
   familiarCanRemove,
   familiarFingerprint,
   familiarCatalog,
+  MAX_FAMILIAR_ABILITY_COPIES,
   syncFamiliarAbilities,
 } from "./familiars.mjs";
 
@@ -133,9 +134,9 @@ export function createFamiliarDaily() {
       const protectedSlugs = new Set(
         protectedItems.map((item) => item.system?.slug),
       );
-      const remaining =
+      const allowanceRemaining =
         familiarAllowance(owner, familiar) - protectedItems.length;
-      if (remaining < 0)
+      if (allowanceRemaining < 0)
         return [
           {
             type: "alert",
@@ -144,6 +145,10 @@ export function createFamiliarDaily() {
             resolve: () => false,
           },
         ];
+      const remaining = Math.min(
+        allowanceRemaining,
+        Math.max(0, MAX_FAMILIAR_ABILITY_COPIES - protectedItems.length),
+      );
       const catalog = await familiarCatalog();
       const options = [
         { value: "", label: "—", skipUnique: true },
@@ -186,7 +191,10 @@ export function createFamiliarDaily() {
       const protectedItems = familiarAbilityItems(familiar).filter(
         (item) => !familiarCanRemove(item, owner, familiar),
       );
-      const count = familiarAllowance(owner, familiar) - protectedItems.length;
+      const count = Math.min(
+        familiarAllowance(owner, familiar) - protectedItems.length,
+        Math.max(0, MAX_FAMILIAR_ABILITY_COPIES - protectedItems.length),
+      );
       const selected = [];
       for (const [key, value] of Object.entries(rows ?? {})) {
         if (key === "protected") continue;

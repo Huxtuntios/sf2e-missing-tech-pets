@@ -136,6 +136,7 @@
     "FamiliarNoMaster": "Link a native familiar to a character first. If several are linked, choose one explicitly.",
     "FamiliarCatalogMissing": "The familiar ability catalog could not be loaded.",
     "FamiliarLimit": "The selection exceeds the allowance, including innate and manually added abilities.",
+    "FamiliarWorkLimit": "The technical safety budget for familiar ability copies was reached. Reduce the selection before saving.",
     "FamiliarPrerequisites": "Check ability prerequisites and the master’s level. Further requirements in the description must be checked manually.",
     "FamiliarSelectionInvalid": "Invalid familiar selection or allowance.",
     "FamiliarCreateIncomplete": "The new familiar ability set was cancelled or only partially created. The previous set was preserved.",

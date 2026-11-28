@@ -347,6 +347,13 @@ test("Dailies разрешает повторяемую Skilled, но сохра
   );
 });
 
+test("Dailies rows respect the operational budget independently of gameplay allowance", async () => {
+  const { owner, familiar, daily } = await connected();
+  await familiar.setFlag(ID, "familiarAllowance", 2000);
+  const rows = await daily.rows(owner, {}, daily.prepare(owner));
+  assert.equal(rows.filter((row) => row.type === "select").length, 1000);
+});
+
 test("Защищённые предметы сверх лимита дают блокирующее предупреждение без удаления", async () => {
   const { owner, familiar, daily } = await connected();
   manual(familiar, "flier");
